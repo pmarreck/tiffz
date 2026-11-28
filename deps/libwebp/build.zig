@@ -3,9 +3,14 @@
 //! release tarball; nothing from libwebp is vendored into this repo.
 //!
 //! Sources are libwebp's own decoder set (makefile.unix DEC_OBJS,
-//! DSP_DEC_OBJS and UTILS_DEC_OBJS). The SSE2, SSE4.1, NEON, MIPS and MSA
-//! files compile to nothing on targets without those instructions, so one
-//! list serves every platform. No encoder, no demuxer, no threads.
+//! DSP_DEC_OBJS and UTILS_DEC_OBJS), plus dsp/lossless_avx2.c, which
+//! makefile.unix leaves out because it never compiles with AVX2 enabled.
+//! Zig compiles for the target CPU, and on one with AVX2 (any x86_64 host
+//! building natively) lossless.c calls VP8LDspInitAVX2, so the file must be
+//! linked; checks.simd-link builds for x86_64_v3 to keep it so. The SSE2,
+//! SSE4.1, AVX2, NEON, MIPS and MSA files compile to nothing on targets
+//! without those instructions, so one list serves every platform. No
+//! encoder, no demuxer, no threads.
 
 const std = @import("std");
 
@@ -59,6 +64,7 @@ pub fn build(b: *std.Build) void {
         "dsp/filters_neon.c",
         "dsp/filters_sse2.c",
         "dsp/lossless.c",
+        "dsp/lossless_avx2.c",
         "dsp/lossless_mips_dsp_r2.c",
         "dsp/lossless_msa.c",
         "dsp/lossless_neon.c",

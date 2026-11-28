@@ -458,6 +458,21 @@
 
         checks.test = mkZigCheck { pname = "tiffz-test"; step = "test"; passed = "tests passed"; };
 
+        # libwebp compiles its SSE4.1 and AVX2 decoder paths only for a CPU
+        # that has them, and every build above targets a baseline CPU. A
+        # direct `zig build` on most x86_64 hosts targets the native CPU, so
+        # this builds and links everything for an AVX2 CPU (x86_64_v3). On
+        # aarch64 the NEON paths are part of the baseline already built.
+        checks.simd-link =
+          if pkgs.stdenv.hostPlatform.isx86_64 then mkZigCheck {
+            pname = "tiffz-simd-link";
+            step = "install";
+            extraFlags = "-Dcpu=x86_64_v3 --prefix $TMPDIR/simd-out";
+            passed = "x86_64_v3 build links";
+          } else pkgs.runCommand "tiffz-simd-link" { } ''
+            echo "no CPU paths beyond the baseline builds on ${system}" > $out
+          '';
+
         # In-process corruption exploration: replaying the pinned floors plan
         # through corruption_reader as a library must detect exactly the
         # pinned cases (tests/explore/explore_test.zig). The same derivation

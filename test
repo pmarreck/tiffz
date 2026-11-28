@@ -35,6 +35,9 @@ SYSTEM="$(nix eval --raw --impure --expr 'builtins.currentSystem')"
 run_subtest "zig build test (sandboxed via nix)" \
     nix build ".#checks.${SYSTEM}.test" --print-out-paths --no-link
 
+run_subtest "a build for a CPU with SSE4.1 and AVX2 links libwebp's paths for them (sandboxed via nix)" \
+    nix build ".#checks.${SYSTEM}.simd-link" --print-out-paths --no-link
+
 run_subtest "in-process corruption exploration matches the pinned floors; tiffz-explore smoke run (sandboxed via nix)" \
     nix build ".#checks.${SYSTEM}.explore-parity" --print-out-paths --no-link
 
