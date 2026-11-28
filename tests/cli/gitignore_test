@@ -18,7 +18,9 @@ bin/mswin-arm64/tiffz.exe
 zig-out/linux-amd64/gnu/ReleaseFast/bin/tiffz
 zig-out/bin/tiffz
 result
-.zig-cache/o/x'
+.zig-cache/o/x
+.real-corpus/rpu/x.dng
+.real-corpus/runs/diff.txt'
 
 tracked='build
 run
@@ -27,7 +29,11 @@ tools/pf
 tools/inspect-binary
 bin/tiffz-portable-script
 bin/README.md
-tests/cli/build_layout_test'
+tests/cli/build_layout_test
+tools/real-corpus
+tools/corpus-diff
+tests/real_corpus/local.list
+tests/cli/real_corpus_test'
 
 while IFS= read -r path; do
 	git -C "$root" check-ignore --no-index -q -- "$path" \

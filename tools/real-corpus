@@ -1,0 +1,107 @@
+#!/usr/bin/env bash
+# real-corpus: rebuild tiffz's real-file comparison corpus and list it.
+#
+# The corpus is the file set every dependency bump is compared over (see
+# tools/corpus-diff). Its sources are pinned in the repository, so it can be
+# rebuilt anywhere; only the downloaded bytes stay out of Git, in .real-corpus/:
+#
+#   raw.pixls.us   rows of docs/plan_context/real_corpus_manifest.tsv, fetched
+#                  by URL from raw.pixls.us/json/getrepository.php and verified
+#                  by the manifest's sha256
+#   GDAL autotest  tests/real_corpus/gdal.list at GDAL commit fa1fc3c
+#   libtiff pics   tests/real_corpus/libtiffpic.list from pics-3.8.0.tar.gz
+#   local          tests/real_corpus/local.list: "tiffz:PATH" (this repository)
+#                  and "validate:PATH" (the validate checkout)
+#   dngctl         four DNG mutation controls, each one IFD field patched
+#
+# usage: tools/real-corpus [--check | --list]
+#   (none)   fetch what is missing, verify, rebuild the controls, then write
+#            CACHE/corpus.list (absolute paths) and print its path
+#   --list   print CACHE/corpus.list's path after checking every entry exists
+#   --check  offline: check the list files and manifest rows are well formed
+#            and every tiffz: entry exists (run by ./test)
+#
+# Environment: TIFFZ_CORPUS (cache, default .real-corpus/ in this repository,
+# gitignored: the downloaded bytes are not ours to commit),
+# VALIDATE_DIR (default: the validate checkout beside this repository),
+# TIFFZ_CORPUS_LISTS (default tests/real_corpus; tests point it elsewhere).
+# Exit 0 on success, 1 on a failed fetch, hash, control or missing file,
+# 2 on a usage error.
+set -u
+repo=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd -P) || exit 2
+cache=${TIFFZ_CORPUS:-$repo/.real-corpus}
+validate_dir=${VALIDATE_DIR:-$repo/../validate}
+manifest=$repo/docs/plan_context/real_corpus_manifest.tsv
+lists=${TIFFZ_CORPUS_LISTS:-$repo/tests/real_corpus}
+gdal_rev=fa1fc3c77e75787c614e12a2ba5ac366db833e1f
+mode=${1:-fetch}
+case $mode in fetch|--list|--check) ;; -h|--help) sed -n '2,29p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;; *) echo "real-corpus: unknown option $mode" >&2; exit 2 ;; esac
+bad=0
+
+check_lists() {
+	local n=0 line
+	while IFS= read -r line; do n=$((n + 1))
+		case $line in gcore/?*|gtiff/?*) ;; *) echo "gdal.list:$n: not gcore/NAME or gtiff/NAME: $line"; bad=1 ;; esac
+	done < "$lists/gdal.list"
+	n=0; while IFS= read -r line; do n=$((n + 1))
+		case $line in libtiffpic/?*) ;; *) echo "libtiffpic.list:$n: not under libtiffpic/: $line"; bad=1 ;; esac
+	done < "$lists/libtiffpic.list"
+	n=0; while IFS= read -r line; do n=$((n + 1))
+		case $line in
+			tiffz:?*) [ -f "$repo/${line#tiffz:}" ] || { echo "local.list:$n: missing $line"; bad=1; } ;;
+			validate:?*) ;;
+			*) echo "local.list:$n: not tiffz:PATH or validate:PATH: $line"; bad=1 ;;
+		esac
+	done < "$lists/local.list"
+	n=$(tail -n +2 "$manifest" | awk -F'\t' '$3=="raw.pixls.us" && $1 !~ /^[0-9a-f]{64}$/' | wc -l)
+	[ "$n" -eq 0 ] || { echo "manifest: $n raw.pixls.us rows without a sha256"; bad=1; }
+}
+
+if [ "$mode" = --check ]; then
+	check_lists
+	[ $bad -eq 0 ] && echo "real-corpus: lists ok ($(wc -l < "$lists/gdal.list") GDAL, $(wc -l < "$lists/libtiffpic.list") libtiff, $(wc -l < "$lists/local.list") local)"
+	exit $bad
+fi
+
+if [ "$mode" = fetch ]; then
+	check_lists; [ $bad -eq 0 ] || exit 1
+	mkdir -p "$cache/rpu" "$cache/gdal/gcore" "$cache/gdal/gtiff" "$cache/pics/x" "$cache/dngctl" || exit 1
+	cd "$cache" || exit 1
+	[ -s rpu-repository.json ] || curl -sSf --max-time 120 -o rpu-repository.json https://raw.pixls.us/json/getrepository.php || { echo "FAIL raw.pixls.us index"; exit 1; }
+	jq -r '.data[] | .[7]' rpu-repository.json | perl -ne 'if (/href=\x27([^\x27]+)\x27.*?([0-9a-f]{64})/) { my ($u,$s)=($1,$2); $u =~ s/ /%20/g; print "$s\t$u\n" }' > sha-url.tsv
+	tail -n +2 "$manifest" | awk -F'\t' '$3=="raw.pixls.us"{print $1 "\t" $4}' > rpu-rows.tsv
+	while IFS=$'\t' read -r sha name; do f=rpu/$sha.${name##*.}
+		if [ ! -s "$f" ]; then u=$(awk -F'\t' -v s="$sha" '$1==s{print $2; exit}' sha-url.tsv)
+			{ [ -n "$u" ] && curl -sSf --globoff -L --max-time 900 -o "$f.part" "$u" && mv "$f.part" "$f"; } || { echo "FAIL $sha $name"; bad=1; continue; }; fi
+		[ "$(sha256sum "$f" | cut -c1-64)" = "$sha" ] || { echo "BAD sha256 $f ($name)"; bad=1; }
+	done < rpu-rows.tsv
+	while IFS=/ read -r dir name; do o=gdal/$dir/$name
+		case $dir in gcore) p=autotest/gcore/data ;; gtiff) p=autotest/gdrivers/data/gtiff ;; esac
+		[ -s "$o" ] || curl -sSf --max-time 60 -o "$o" "https://raw.githubusercontent.com/OSGeo/gdal/$gdal_rev/$p/$name" || { echo "FAIL gdal $dir/$name"; bad=1; }
+	done < "$lists/gdal.list"
+	[ -s pics/x/libtiffpic/caspian.tif ] || { curl -sSfL --max-time 300 -o pics/pics-3.8.0.tar.gz https://download.osgeo.org/libtiff/pics-3.8.0.tar.gz && tar -xzf pics/pics-3.8.0.tar.gz -C pics/x; } || { echo "FAIL libtiff pics"; bad=1; }
+
+	# dngctl: one IFD field of a copy patched, as each control was first made.
+	src_named() { awk -F'\t' -v n="$1" 'index($2,n){print $1 "\t" $2; exit}' rpu-rows.tsv | { IFS=$'\t' read -r s nm; [ -n "$s" ] && echo "rpu/$s.${nm##*.}"; }; }
+	sigma=$(src_named "Sigma - fp"); iphone=$(src_named "iPhone 12 Pro")
+	patch_ifd0() { # FILE TAG value|count NEW: little-endian classic IFD 0, exactly one entry
+		F=$1 T=$2 W=$3 V=$4 perl -e 'open my $fh, "+<:raw", $ENV{F} or die; local $/; my $b = <$fh>; my $o = unpack("V", substr($b,4,4)); my $n = unpack("v", substr($b,$o,2)); my $hit = 0; for my $i (0..$n-1) { my $e = $o+2+12*$i; next unless unpack("v", substr($b,$e,2)) == $ENV{T}; $hit++; if ($ENV{W} eq "count") { seek $fh, $e+4, 0; print $fh pack("V", $ENV{V}) } else { seek $fh, $e+8, 0; print $fh pack("v", $ENV{V}) } } exit($hit == 1 ? 0 : 1)'; }
+	for spec in "50711:value:10:cfalayout10" "50741:value:2:makernotesafety2" "50721:count:6:sigma-colormatrix1-count6"; do IFS=: read -r tag field val name <<<"$spec"; o=dngctl/$name.dng
+		[ -s "$o" ] || { [ -n "$sigma" ] && cp "$sigma" "$o.part" && patch_ifd0 "$o.part" "$tag" "$field" "$val" && mv "$o.part" "$o"; } || { echo "FAIL control $name"; bad=1; }; done
+	o=dngctl/iphone-mask-photometric1.dng   # big-endian; SubIFD 1's PhotometricInterpretation set to 1
+	[ -s "$o" ] || { [ -n "$iphone" ] && cp "$iphone" "$o.part" && F=$o.part perl -e 'open my $fh, "+<:raw", $ENV{F} or die; local $/; my $b = <$fh>; my $o0 = unpack("N", substr($b,4,4)); my $n = unpack("n", substr($b,$o0,2)); my @subs; for my $i (0..$n-1) { my $e=$o0+2+12*$i; if (unpack("n", substr($b,$e,2)) == 330) { my $c = unpack("N", substr($b,$e+4,4)); my $vo = $c == 1 ? $e+8 : unpack("N", substr($b,$e+8,4)); @subs = map { unpack("N", substr($b,$vo+4*$_,4)) } 0..$c-1 } } my $s1 = $subs[1] // die "no SubIFD 1"; my $m = unpack("n", substr($b,$s1,2)); my $hit = 0; for my $i (0..$m-1) { my $e=$s1+2+12*$i; if (unpack("n", substr($b,$e,2)) == 262) { seek $fh, $e+8, 0; print $fh pack("n", 1); $hit++ } } exit($hit == 1 ? 0 : 1)' && mv "$o.part" "$o"; } || { echo "FAIL control iphone-mask-photometric1"; bad=1; }
+
+	{ while IFS=$'\t' read -r sha name; do echo "$cache/rpu/$sha.${name##*.}"; done < rpu-rows.tsv
+		sed "s|^|$cache/gdal/|" "$lists/gdal.list"
+		sed "s|^|$cache/pics/x/|" "$lists/libtiffpic.list"
+		for name in cfalayout10 iphone-mask-photometric1 makernotesafety2 sigma-colormatrix1-count6; do echo "$cache/dngctl/$name.dng"; done
+		sed -n "s|^tiffz:|$repo/|p" "$lists/local.list"
+		sed -n "s|^validate:|$validate_dir/|p" "$lists/local.list"
+	} | sort -u > "$cache/corpus.list"
+fi
+
+[ -s "$cache/corpus.list" ] || { echo "real-corpus: no $cache/corpus.list; run tools/real-corpus first" >&2; exit 1; }
+while IFS= read -r f; do [ -f "$f" ] || { echo "missing $f"; bad=1; }; done < "$cache/corpus.list"
+echo "$cache/corpus.list ($(wc -l < "$cache/corpus.list") files)" >&2
+echo "$cache/corpus.list"
+exit $bad

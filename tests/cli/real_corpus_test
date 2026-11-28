@@ -1,0 +1,75 @@
+#!/usr/bin/env bash
+# Contract for tools/real-corpus --check and tools/corpus-diff.
+# Offline: the lists are checked as committed and as broken copies, and stub
+# executables stand in for two tiffz builds. No download, no real decoder.
+
+set -u
+
+root="$(CDPATH='' cd -- "$(dirname -- "$0")/../.." && pwd)"
+failures=0
+sandbox="$(mktemp -d "${TMPDIR:-/tmp}/tiffz-real-corpus.XXXXXX")"
+
+cleanup() {
+	case "$sandbox" in
+		"${TMPDIR:-/tmp}"/tiffz-real-corpus.*) rm -rf -- "$sandbox" ;;
+	esac
+}
+trap cleanup EXIT
+
+fail() {
+	printf 'FAIL: %s\n' "$1" >&2
+	failures=$((failures + 1))
+}
+
+expect_status() { # LABEL WANT COMMAND...
+	local label="$1" want="$2" got
+	shift 2
+	"$@" > "$sandbox/out" 2>&1
+	got=$?
+	[ "$got" -eq "$want" ] || { fail "$label: exit $got, want $want"; sed 's/^/  /' "$sandbox/out" >&2; }
+}
+
+# The committed lists are well formed and every tiffz: entry exists.
+expect_status "committed lists pass --check" 0 "$root/tools/real-corpus" --check
+
+# Each kind of bad entry fails the check.
+for case in "gdal.list:gdrivers/x.tif" "libtiffpic.list:depth/x.tif" "local.list:tiffz:tests/fixtures/no-such-file.tif" "local.list:/absolute/path.tif"; do
+	list=${case%%:*} entry=${case#*:}
+	mkdir -p "$sandbox/lists"
+	cp "$root/tests/real_corpus/"*.list "$sandbox/lists/"
+	printf '%s\n' "$entry" >> "$sandbox/lists/$list"
+	TIFFZ_CORPUS_LISTS="$sandbox/lists" expect_status "--check refuses $list entry $entry" 1 "$root/tools/real-corpus" --check
+done
+
+# corpus-diff: two stub builds that print fixed reports.
+stub() { # NAME JSON
+	printf '#!/usr/bin/env bash\ncat <<'"'"'EOF'"'"'\n%s\nEOF\n' "$2" > "$sandbox/$1"
+	chmod +x "$sandbox/$1"
+}
+printf '%s\n' "$sandbox/a.tif" "$sandbox/b.tif" > "$sandbox/list"
+with16='{"status":"ok","error":0,"findings":[{"source":1,"code":6,"payload_hex":null},{"source":1,"code":16,"payload_hex":"0000000051c30000"}]}'
+without16='{"status":"ok","error":0,"findings":[{"source":1,"code":6,"payload_hex":null}]}'
+stub old "$with16"
+stub same "$with16"
+stub new "$without16"
+stub jpegz '{"status":"ok","error":0,"findings":[{"source":1,"code":6,"payload_hex":null},{"source":2,"code":63,"payload_hex":"00"}]}'
+
+expect_status "identical builds agree" 0 "$root/tools/corpus-diff" "$sandbox/old" "$sandbox/same" "$sandbox/list" "$sandbox/same.txt"
+
+# A finding below 17 going away, with the status unchanged, is a difference.
+expect_status "finding 16 going away is a difference" 1 "$root/tools/corpus-diff" "$sandbox/old" "$sandbox/new" "$sandbox/list" "$sandbox/new.txt"
+grep -q -- '- 1.16:0000000051c30000' "$sandbox/out" || fail "the lost finding 16 is not named"
+
+# A finding from another source (jpegz) is compared too.
+expect_status "a jpegz finding is a difference" 1 "$root/tools/corpus-diff" "$sandbox/new" "$sandbox/jpegz" "$sandbox/list" "$sandbox/jpegz.txt"
+grep -q -- '+ 2.63:00' "$sandbox/out" || fail "the added jpegz finding is not named"
+
+# A build that prints no JSON is never read as agreement.
+stub broken 'not json'
+expect_status "a build without JSON fails" 1 "$root/tools/corpus-diff" "$sandbox/old" "$sandbox/broken" "$sandbox/list" "$sandbox/broken.txt"
+
+if [ "$failures" -ne 0 ]; then
+	printf '%d real-corpus check(s) failed\n' "$failures" >&2
+	exit 1
+fi
+printf 'real-corpus lists and corpus-diff: ok\n'

@@ -1,0 +1,52 @@
+#!/usr/bin/env bash
+# corpus-diff: compare two tiffz builds over the real-file corpus.
+#
+# usage: tools/corpus-diff OLD_TIFFZ NEW_TIFFZ [LIST [OUT]]
+#   OLD_TIFFZ, NEW_TIFFZ  tiffz executables (for example result/bin/tiffz of
+#                         two nix builds)
+#   LIST  files to validate, one path per line (default: the list
+#         tools/real-corpus writes, .real-corpus/corpus.list)
+#   OUT   per-file record (default .real-corpus/runs/diff-<UTC time>.txt):
+#         old_status|new_status|path|old_findings|new_findings
+#         where a status is STATUS/ERROR and findings are every reported
+#         SOURCE.CODE:PAYLOAD_HEX in order.
+#
+# Every finding is compared, from every source and of every code. An earlier
+# private copy compared only tiffz findings 17 and up, which hid jpegz
+# findings and, when WebP landed, finding 16 going away.
+#
+# Prints the files whose status or findings differ, each with the findings
+# removed and added, then one summary line. Exit 0 when the builds agree,
+# 1 when any file differs or a build gives no JSON, 2 on a usage error.
+set -u
+repo=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd -P) || exit 2
+case ${1:-} in -h|--help) sed -n '2,21p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;; esac
+[ $# -ge 2 ] && [ $# -le 4 ] || { echo "corpus-diff: need OLD_TIFFZ NEW_TIFFZ [LIST [OUT]]" >&2; exit 2; }
+old=$1 new=$2
+list=${3:-$repo/.real-corpus/corpus.list}
+out=${4:-$repo/.real-corpus/runs/diff-$(date -u +%Y%m%dT%H%M%SZ).txt}
+for b in "$old" "$new"; do [ -x "$b" ] || { echo "corpus-diff: not executable: $b" >&2; exit 2; }; done
+[ -r "$list" ] || { echo "corpus-diff: cannot read $list (run tools/real-corpus)" >&2; exit 2; }
+mkdir -p "$(dirname -- "$out")" || exit 2
+
+summarize() { # JSON on stdin -> "STATUS/ERROR<TAB>FINDINGS", or "nojson<TAB>"
+	jq -r '"\(.status)/\(.error // 0)\t" + ([.findings[] | "\(.source).\(.code):\(.payload_hex)"] | join(" "))' 2>/dev/null || printf 'nojson\t\n'
+}
+while IFS= read -r f; do
+	IFS=$'\t' read -r os of <<<"$(timeout 300 "$old" validate --json "$f" 2>/dev/null | summarize)"
+	IFS=$'\t' read -r ns nf <<<"$(timeout 300 "$new" validate --json "$f" 2>/dev/null | summarize)"
+	printf '%s|%s|%s|%s|%s\n' "${os:-nojson}" "${ns:-nojson}" "$f" "${of:-}" "${nf:-}"
+done < "$list" > "$out"
+
+awk -F'|' '
+	$1 != $2 || $4 != $5 {
+		printf "%s: %s -> %s\n", $3, $1, $2
+		n = split($4, a, " "); m = split($5, b, " ")
+		delete inb; delete ina
+		for (i = 1; i <= m; i++) inb[b[i]]++
+		for (i = 1; i <= n; i++) ina[a[i]]++
+		for (k in ina) if (ina[k] > inb[k]) printf "  - %s (x%d)\n", k, ina[k] - inb[k]
+		for (k in inb) if (inb[k] > ina[k]) printf "  + %s (x%d)\n", k, inb[k] - ina[k]
+	}' "$out"
+awk -F'|' '{ files++; f += split($5, x, " ") } $1 ~ /nojson/ || $2 ~ /nojson/ { nojson++ } $1 != $2 || $4 != $5 { d++ }
+	END { printf "corpus-diff: %d files, %d findings (new build), %d differ, %d without JSON; record %s\n", files, f, d, nojson, out; exit (d || nojson) ? 1 : 0 }' out="$out" "$out"

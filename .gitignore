@@ -23,5 +23,9 @@ result-*
 .DS_Store
 **/.DS_Store
 
+# Real-file comparison corpus (tools/real-corpus): downloaded camera,
+# GDAL and libtiff files that are not ours to commit, plus comparison runs.
+.real-corpus/
+
 # session handoff docs (skill: handoff)
 HANDOFF*
