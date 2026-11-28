@@ -303,7 +303,7 @@ src/
                              and the LZW missing-EOD tolerance.
     chunk_geometry.zig       Chunk arrays (strips, tiles, tiles through strip
                              tags), planes, expected decoded extents, BitsPerSample
-                             and raster limits, all checked before a Source read.
+                             readers and raster limits.
     chunk_decode.zig         decodeStrip / decodeTile: the chunk's extent, the
                              codec dispatch, then the inverse Predictor.
     codecs.zig               supported_compressions, FillOrder handling, and
