@@ -2607,7 +2607,7 @@ pub const Decoder = struct {
                         ext.width
                     else
                         @as(usize, ext.width) * samples;
-                    const written = compressions_jpeg.storeSamples(img, bps, row_samples, self.endian, dest) catch |e| break :blk e;
+                    const written = compressions_jpeg.storeSamples(img, bps, row_samples, self.endian, compressions_jpeg.overRangeFor(validation.findings.items), dest) catch |e| break :blk e;
                     if (written > self.limits.max_decompressed_strip_bytes) {
                         break :blk error.LimitExceededDecompressedStripBytes;
                     }
@@ -2621,6 +2621,7 @@ pub const Decoder = struct {
                     .bps = self.uniformBitsPerSample(dir, (try readScalarU16(dir.*, tags.samples_per_pixel, self.endian)) orelse 1),
                     .row_samples = @as(usize, ext.width) * 3,
                     .endian = self.endian,
+                    .over_range = compressions_jpeg.overRangeFor(validation.findings.items),
                 };
                 const written = compressions_jpeg.decodePrepared(self.allocator, prepared.bytes, wide, dest) catch |e| break :blk e;
                 if (written > self.limits.max_decompressed_strip_bytes) {
@@ -2682,7 +2683,7 @@ pub const Decoder = struct {
                 if (img.width != ext.width or img.height != ext.rows or img.channels != chunk_samples or img.bits_per_sample != bps) {
                     break :blk error.Malformed;
                 }
-                const written = compressions_jpeg.storeSamples(img, bps, @as(usize, ext.width) * chunk_samples, self.endian, dest) catch |e| break :blk e;
+                const written = compressions_jpeg.storeSamples(img, bps, @as(usize, ext.width) * chunk_samples, self.endian, .refuse, dest) catch |e| break :blk e;
                 if (written > self.limits.max_decompressed_strip_bytes) {
                     break :blk error.LimitExceededDecompressedStripBytes;
                 }

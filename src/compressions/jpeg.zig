@@ -105,7 +105,29 @@ pub const WideLayout = struct {
     bps: errors.Error!u16,
     row_samples: usize,
     endian: Endian,
+    over_range: OverRange,
 };
+
+/// What `storeSamples` does with a decoded sample wider than BitsPerSample.
+pub const OverRange = enum {
+    /// Malformed. Nothing reported the sample, so the chunk's samples and
+    /// its BitsPerSample disagree.
+    refuse,
+    /// Write the largest value the field holds, 2^bps - 1. Only for samples
+    /// jpegz already reported as lossless_sample_out_of_range (WARN 78: the
+    /// writer put a sample above 2^P - 1; BDFN via validate, 2026-11-28), so
+    /// the walk goes on and the file keeps its later findings.
+    saturate,
+};
+
+/// `.saturate` when jpegz reported finding 78 lossless_sample_out_of_range
+/// for this stream, otherwise `.refuse`.
+pub fn overRangeFor(findings: []const jpegz.Finding) OverRange {
+    for (findings) |finding| {
+        if (finding.code == .lossless_sample_out_of_range) return .saturate;
+    }
+    return .refuse;
+}
 
 /// Decode an already-prepared stream after the caller has run jpegz validation.
 /// An 8-bit decode is copied as jpegz returns it. A wider one (12-bit
@@ -125,7 +147,7 @@ pub fn decodePrepared(
     };
     defer allocator.free(img.pixels);
 
-    if (img.bits_per_sample > 8) return storeSamples(img, try wide.bps, wide.row_samples, wide.endian, dest);
+    if (img.bits_per_sample > 8) return storeSamples(img, try wide.bps, wide.row_samples, wide.endian, wide.over_range, dest);
     if (img.pixels.len > dest.len) return error.DestTooSmall;
     @memcpy(dest[0..img.pixels.len], img.pixels);
     return img.pixels.len;
@@ -141,13 +163,14 @@ pub fn decodePrepared(
 /// width, length or component count differs from the chunk's still fills it
 /// row by row ("Only the total sample counts need to match", DNG 1.6.0.0
 /// p. 20). Returns the bytes written. Malformed when the samples do not fill
-/// whole rows or one does not fit in `bps` bits; the caller compares the
-/// length with the chunk's declared extent.
+/// whole rows, or when one does not fit in `bps` bits and `over_range` is
+/// `.refuse`; the caller compares the length with the chunk's declared extent.
 pub fn storeSamples(
     img: jpegz.Image,
     bps: u16,
     row_samples: usize,
     endian: Endian,
+    over_range: OverRange,
     dest: []u8,
 ) errors.Error!usize {
     if (bps == 0 or bps > 16 or row_samples == 0) return error.Malformed;
@@ -186,9 +209,12 @@ pub fn storeSamples(
         var acc: u32 = 0;
         var bits: u5 = 0;
         for (0..row_samples) |_| {
-            const v = sampleAt(img, wide, i);
+            const read = sampleAt(img, wide, i);
             i += 1;
-            if (v > max) return error.Malformed;
+            const v = if (read <= max) read else switch (over_range) {
+                .refuse => return error.Malformed,
+                .saturate => max,
+            };
             acc = (acc << @intCast(bps)) | v;
             bits += @intCast(bps);
             while (bits >= 8) {
@@ -309,21 +335,21 @@ test "storeSamples packs 12-bit samples high bit first and pads each row to a by
     // Three samples ABC 123 456 are 36 bits: AB C1 23 45 6 and four pad bits.
     var one_row = wideSamples(&.{ 0xABC, 0x123, 0x456 });
     var dest: [8]u8 = undefined;
-    const n = try storeSamples(testImage(&one_row, 3, 1, 1, 12), 12, 3, .little, &dest);
+    const n = try storeSamples(testImage(&one_row, 3, 1, 1, 12), 12, 3, .little, .refuse, &dest);
     try std.testing.expectEqualSlices(u8, &.{ 0xAB, 0xC1, 0x23, 0x45, 0x60 }, dest[0..n]);
 
     // One sample per row: each row starts on its own byte.
     var two_rows = wideSamples(&.{ 0xABC, 0xDEF });
-    const m = try storeSamples(testImage(&two_rows, 1, 2, 1, 12), 12, 1, .big, &dest);
+    const m = try storeSamples(testImage(&two_rows, 1, 2, 1, 12), 12, 1, .big, .refuse, &dest);
     try std.testing.expectEqualSlices(u8, &.{ 0xAB, 0xC0, 0xDE, 0xF0 }, dest[0..m]);
 }
 
 test "storeSamples writes 16-bit samples in the file's byte order" {
     var px = wideSamples(&.{ 0x0102, 0xA0B0 });
     var dest: [4]u8 = undefined;
-    _ = try storeSamples(testImage(&px, 2, 1, 1, 16), 16, 2, .little, &dest);
+    _ = try storeSamples(testImage(&px, 2, 1, 1, 16), 16, 2, .little, .refuse, &dest);
     try std.testing.expectEqualSlices(u8, &.{ 0x02, 0x01, 0xB0, 0xA0 }, &dest);
-    _ = try storeSamples(testImage(&px, 2, 1, 1, 16), 16, 2, .big, &dest);
+    _ = try storeSamples(testImage(&px, 2, 1, 1, 16), 16, 2, .big, .refuse, &dest);
     try std.testing.expectEqualSlices(u8, &.{ 0x01, 0x02, 0xA0, 0xB0 }, &dest);
 }
 
@@ -331,18 +357,30 @@ test "storeSamples fills chunk rows from a frame of another shape, in raster ord
     // A 2x1 two-component frame is four samples: one row of a 4-sample chunk.
     var px = [_]u8{ 1, 2, 3, 4 };
     var dest: [4]u8 = undefined;
-    const n = try storeSamples(testImage(&px, 2, 1, 2, 8), 8, 4, .little, &dest);
+    const n = try storeSamples(testImage(&px, 2, 1, 2, 8), 8, 4, .little, .refuse, &dest);
     try std.testing.expectEqualSlices(u8, &.{ 1, 2, 3, 4 }, dest[0..n]);
 }
 
 test "storeSamples refuses a sample wider than BitsPerSample and a partial row" {
     var px = wideSamples(&.{ 0x1000, 0x0001 });
     var dest: [8]u8 = undefined;
-    try std.testing.expectError(error.Malformed, storeSamples(testImage(&px, 2, 1, 1, 16), 12, 2, .little, &dest));
+    try std.testing.expectError(error.Malformed, storeSamples(testImage(&px, 2, 1, 1, 16), 12, 2, .little, .refuse, &dest));
     var ok = wideSamples(&.{ 0x0FFF, 0x0001 });
-    try std.testing.expectEqual(@as(usize, 3), try storeSamples(testImage(&ok, 2, 1, 1, 16), 12, 2, .little, &dest));
-    try std.testing.expectError(error.Malformed, storeSamples(testImage(&ok, 2, 1, 1, 16), 12, 3, .little, &dest));
-    try std.testing.expectError(error.DestTooSmall, storeSamples(testImage(&ok, 2, 1, 1, 16), 12, 2, .little, dest[0..2]));
+    try std.testing.expectEqual(@as(usize, 3), try storeSamples(testImage(&ok, 2, 1, 1, 16), 12, 2, .little, .refuse, &dest));
+    try std.testing.expectError(error.Malformed, storeSamples(testImage(&ok, 2, 1, 1, 16), 12, 3, .little, .refuse, &dest));
+    try std.testing.expectError(error.DestTooSmall, storeSamples(testImage(&ok, 2, 1, 1, 16), 12, 2, .little, .refuse, dest[0..2]));
+}
+
+test "storeSamples saturates a reported over-range sample to 2^bps - 1 and keeps the rest" {
+    // 4183 is the largest component-1 value in the Samsung Galaxy S23 DNG's
+    // P=12 lossless stream (jpegz finding 78). Saturated it is FFF, and the
+    // in-range neighbors are written unchanged: FF F0 01 and four pad bits.
+    var px = wideSamples(&.{ 4183, 0x001 });
+    var dest: [8]u8 = undefined;
+    const n = try storeSamples(testImage(&px, 2, 1, 1, 12), 12, 2, .little, .saturate, &dest);
+    try std.testing.expectEqualSlices(u8, &.{ 0xFF, 0xF0, 0x01 }, dest[0..n]);
+    // The same samples without a report stay Malformed.
+    try std.testing.expectError(error.Malformed, storeSamples(testImage(&px, 2, 1, 1, 12), 12, 2, .little, .refuse, &dest));
 }
 
 test "decode: malformed JPEG payloads map to error.JpegInTiffPayload, not generic Malformed" {
@@ -360,6 +398,6 @@ test "decode: malformed JPEG payloads map to error.JpegInTiffPayload, not generi
         &[_]u8{ 0xFF, 0xD8, 0xFF, 0xD9 }, // SOI + EOI, no frame
     };
     for (bad_streams) |s| {
-        try std.testing.expectError(error.JpegInTiffPayload, decode(allocator, s, null, .{ .bps = 8, .row_samples = 1, .endian = .little }, &dest));
+        try std.testing.expectError(error.JpegInTiffPayload, decode(allocator, s, null, .{ .bps = 8, .row_samples = 1, .endian = .little, .over_range = .refuse }, &dest));
     }
 }

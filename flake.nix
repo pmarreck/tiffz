@@ -18,7 +18,7 @@
     # Zig's package cache before `zig build --fetch=all`. Never put
     # credentials in a derivation. Rev must match jpegz's zon pin.
     libjxlz-src = {
-      url = "git+ssh://git@github.com/pmarreck/libjxlz?ref=yolo&rev=ff81ff23bc0f4fffc00850c68677d02f65913670";
+      url = "git+ssh://git@github.com/pmarreck/libjxlz?ref=yolo&rev=1d3c7b2093ccf3b86ddbf78f1a04076963ec2c3c";
       flake = false;
     };
     # Deterministic corruption generator for checks.corruption-coverage.
@@ -93,7 +93,7 @@
         #   1. Set zigDepsHash = pkgs.lib.fakeHash;
         #   2. Run `nix build` — it fails with the correct hash;
         #   3. Replace zigDepsHash with that printed hash.
-        zigDepsHash = "sha256-N2MBKn9CX6cpNRazABZ2jlslXlaxNX+oX2EJf/m6R+w=";
+        zigDepsHash = "sha256-qUp0mVwIDtPRl9MeJw5Kf1zkJk9sBmEDwdC7Yr5ApJ0=";
 
         zigDeps = pkgs.stdenv.mkDerivation {
           pname = "tiffz-zig-deps";

@@ -283,7 +283,8 @@ test "classic JPEG finding verdict follows jpegz's classification over every cod
     // and any finding at known_defect severity
     // that is not corrupt class, is a known defect at any severity (validate
     // 2026-11-06: a known defect is independent of WARN and FAIL); an unknown marker leaves the
-    // result indeterminate, as do the two validateAny meta-findings. An
+    // result indeterminate, as do the two validateAny meta-findings and a
+    // scan left unjudged after a skipped one (jpegz 76, validate 2026-11-28). An
     // unchecked JFIF version is a WARN-class deviation, so valid (validate
     // 2026-11-05). Everything else a decoder recovers from is valid. A jpegz change to any of these fails here.
     @setEvalBranchQuota(100_000);
@@ -291,7 +292,7 @@ test "classic JPEG finding verdict follows jpegz's classification over every cod
     const jpegz = @import("jpegz");
     const C = jpegz.FindingCode;
     const always_corrupt = [_]C{ .missing_eoi, .insufficient_data, .restart_marker_missing, .restart_marker_unexpected };
-    const indeterminate = [_]C{ .unknown_marker, .unrecognized_container, .jxl_validator_unavailable };
+    const indeterminate = [_]C{ .unknown_marker, .unrecognized_container, .jxl_validator_unavailable, .scan_not_judged };
     const known_defect_codes = [_]C{ .entropy_padding_zero_bits, .huffman_table_full_all_ones, .sequential_scan_zero_se };
     inline for (@typeInfo(C).@"enum".fields) |field| {
         const code: C = @field(C, field.name);

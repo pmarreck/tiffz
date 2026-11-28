@@ -468,3 +468,67 @@ test "validateAllStripsAndTiles: main-chain IFD without image tags is Malformed"
     defer ws.deinit();
     try std.testing.expectError(error.Malformed, dec.validateAllStripsAndTiles(&ws));
 }
+
+/// Counts jpegz finding 78 (lossless_sample_out_of_range) records and checks
+/// each is WARN-class: verdict valid.
+const LosslessRangeRecords = struct {
+    count: usize = 0,
+    not_valid: usize = 0,
+    fn callback(userdata: ?*anyopaque, source_decoder: i32, code: i32, mapped: i32, verdict: i32, offset: u64, host: u64, flags: u32, payload: ?[*]const u8, len: usize) callconv(.c) void {
+        _ = .{ mapped, offset, host, flags, payload, len };
+        const self: *@This() = @ptrCast(@alignCast(userdata.?));
+        if (source_decoder != @intFromEnum(findings_mod.SourceDecoder.jpegz)) return;
+        if (code != @intFromEnum(@import("jpegz").FindingCode.lossless_sample_out_of_range)) return;
+        self.count += 1;
+        if (verdict != @intFromEnum(findings_mod.Verdict.valid)) self.not_valid += 1;
+    }
+};
+
+test "lossless JPEG: a sample above 2^P - 1 is jpegz WARN 78 and stores as 2^bps - 1 (BDFN via validate, 2026-11-28)" {
+    // A 2x1 gray page, BitsPerSample 12, Compression 7, one hand-encoded
+    // lossless strip: SOF3 P=12, one component, predictor 1, one Huffman
+    // table (category 12 is code 00, category 8 is 01). Sample 0 is the
+    // first-sample prediction 2^(P-1) = 2048 plus 2135 (00, then the 12 bits
+    // 100001010111) = 4183, above 4095. Sample 1 is 4183 plus -183 (01, then
+    // the 8 bits 01001000, 72 - 255) = 4000. T.81 H.1.2 and Annex F, worked
+    // by hand, so the oracle does not come from jpegz. A Samsung Galaxy S23
+    // DNG writes component-1 samples up to 4183 in a P=12 stream the same way.
+    const jpeg = [_]u8{
+        0xFF, 0xD8, // SOI
+        0xFF, 0xC3, 0x00, 0x0B, 0x0C, 0x00, 0x01, 0x00, 0x02, 0x01, 0x01, 0x11, 0x00, // SOF3 P=12 Y=1 X=2 Nf=1
+        0xFF, 0xC4, 0x00, 0x15, 0x00, // DHT class 0 table 0
+        0x00, 0x02, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, // two 2-bit codes
+        0x0C, 0x08, // categories 12 and 8
+        0xFF, 0xDA, 0x00, 0x08, 0x01, 0x01, 0x00, 0x01, 0x00, 0x00, // SOS Ns=1 Ss=1 (predictor 1)
+        0x21, 0x5D, 0x48, // 00 100001010111 01 01001000
+        0xFF, 0xD9, // EOI
+    };
+    const w_entry: [12]u8 = .{ 0x00, 0x01, 0x03, 0x00, 0x01, 0x00, 0x00, 0x00, 0x02, 0x00, 0x00, 0x00 }; // ImageWidth 2
+    const h_entry: [12]u8 = .{ 0x01, 0x01, 0x03, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00 }; // ImageLength 1
+    const bps_entry: [12]u8 = .{ 0x02, 0x01, 0x03, 0x00, 0x01, 0x00, 0x00, 0x00, 0x0C, 0x00, 0x00, 0x00 }; // BitsPerSample 12
+    const comp_entry: [12]u8 = .{ 0x03, 0x01, 0x03, 0x00, 0x01, 0x00, 0x00, 0x00, 0x07, 0x00, 0x00, 0x00 }; // Compression 7
+    const photo_entry: [12]u8 = .{ 0x06, 0x01, 0x03, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00 }; // BlackIsZero
+    const so_entry: [12]u8 = .{ 0x11, 0x01, 0x04, 0x00, 0x01, 0x00, 0x00, 0x00, 0x80, 0x00, 0x00, 0x00 }; // StripOffsets 0x80
+    const spp_entry: [12]u8 = .{ 0x15, 0x01, 0x03, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00 }; // SamplesPerPixel 1
+    const rps_entry: [12]u8 = .{ 0x16, 0x01, 0x03, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00 }; // RowsPerStrip 1
+    const sbc_entry: [12]u8 = .{ 0x17, 0x01, 0x04, 0x00, 0x01, 0x00, 0x00, 0x00, jpeg.len, 0x00, 0x00, 0x00 }; // StripByteCounts
+    const bytes = synthesize(9, .{ w_entry, h_entry, bps_entry, comp_entry, photo_entry, so_entry, spp_entry, rps_entry, sbc_entry }, &jpeg, 0x80);
+
+    var handle = BufferHandle.init(&bytes);
+    var dec = try Decoder.open(std.testing.allocator, Source.fromBuffer(&handle));
+    defer dec.deinit();
+    var records: LosslessRangeRecords = .{};
+    dec.setFindingCallback(&LosslessRangeRecords.callback, @ptrCast(&records));
+    var ws = Workspace.init(std.testing.allocator);
+    defer ws.deinit();
+
+    // The walk finishes: a WARN, not a bare Malformed.
+    try dec.validateAllStripsAndTiles(&ws);
+    try std.testing.expectEqual(@as(usize, 1), records.count);
+    try std.testing.expectEqual(@as(usize, 0), records.not_valid);
+
+    // 4183 saturates to FFF and 4000 stays FA0; the 24 bits pack as FF FF A0.
+    var dest: [8]u8 = undefined;
+    const n = try dec.decodeStrip(0, 0, &dest, &ws);
+    try std.testing.expectEqualSlices(u8, &.{ 0xFF, 0xFF, 0xA0 }, dest[0..n]);
+}

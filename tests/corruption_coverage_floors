@@ -575,6 +575,7 @@ detect	shotgun	tests/fixtures/geotiff/gray16_geotiff.tif	289
 detect	shotgun	tests/fixtures/geotiff/gray16_geotiff.tif	293
 detect	shotgun	tests/fixtures/jpeg/rgb-jpeg.tif	210
 detect	shotgun	tests/fixtures/jpeg/rgb-jpeg.tif	211
+detect	shotgun	tests/fixtures/jpeg/rgb-jpeg.tif	214
 detect	shotgun	tests/fixtures/jpeg/rgb-jpeg.tif	215
 detect	shotgun	tests/fixtures/jpeg/rgb-jpeg.tif	216
 detect	shotgun	tests/fixtures/jpeg/rgb-jpeg.tif	218
