@@ -14,7 +14,7 @@
 
 const std = @import("std");
 const Allocator = std.mem.Allocator;
-const findings_mod = @import("findings.zig");
+const findings_mod = @import("../findings.zig");
 
 /// One finding as `findings_mod.Callback` receives it.
 pub const Record = struct {

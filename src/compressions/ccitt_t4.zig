@@ -20,8 +20,9 @@
 //!
 //! 2D mode (T4Options bit 0) is NOT supported in this module — that's
 //! M4-E territory (CCITT G4 / T.6 shares the 2D state machine).
-//! Files with the 2D bit set will surface as Malformed; the
-//! decoder.zig dispatcher returns UnsupportedCompression in that case.
+//! Files with the 2D bit set will surface as Malformed; the decoder's
+//! codec dispatch (src/decoder/codecs.zig) returns UnsupportedCompression
+//! in that case.
 
 const std = @import("std");
 

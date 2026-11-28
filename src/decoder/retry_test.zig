@@ -5,9 +5,9 @@ const std = @import("std");
 const parser = @import("tiffz-parser");
 const Source = parser.Source;
 const BufferHandle = parser.source.BufferHandle;
-const Workspace = @import("workspace.zig").Workspace;
-const findings_mod = @import("findings.zig");
-const Decoder = @import("decoder.zig").Decoder;
+const Workspace = @import("../workspace.zig").Workspace;
+const findings_mod = @import("../findings.zig");
+const Decoder = @import("../decoder.zig").Decoder;
 
 /// Counts jpegz records by code.
 const JpegzCodes = struct {

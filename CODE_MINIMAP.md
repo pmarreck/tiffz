@@ -282,24 +282,40 @@ src/
                              demosaic lands at M11/M12). 16-bit Lab,
                              photometric=9 (ICCLab), planar=separate, and
                              YCbCrSubSampling beyond 1:1 deferred.
-  decoder.zig                Decoder.open parses header + IFD0 eagerly (lazy IFD
-                             chain — sibling IFDs materialize on first ifd(N) call).
-                             decodeStrip / decodeTile are sibling primitives (M6):
-                             both dispatch through the shared decodeBytes(dir,
-                             ChunkExtent, dest, ws) helper which switches on the
-                             Compression tag. ChunkExtent carries
-                             offset/byte_count/width/rows so CCITT codecs can use
-                             scan-line geometry regardless of layout. decodeStrip
-                             rejects tile-tag dirs; decodeTile rejects strip-tag
-                             dirs (caller routes by `is_tiled`). Predictor pass
-                             runs after the codec via applyPredictorStrip /
-                             applyPredictorTile (extents differ: ImageWidth ×
-                             clamped RowsPerStrip × strip_index vs TileWidth ×
-                             TileLength); readPredictorMeta factors the shared
-                             per-IFD metadata read. readScalarU16 /
-                             readArrayElementU32 helpers handle inline-vs-offset
-                             SHORT/LONG arrays. All Limits checked before any
-                             Source read.
+  decoder.zig                The public Decoder: its state, open / openWithLimits /
+                             openWithCallback (header and IFD 0 eagerly; the rest
+                             of the IFD graph on the first ifd(N) that needs it),
+                             deinit, ifdCount, and one alias per public method into
+                             src/decoder/. The 2026-11-28 split kept the public
+                             names, signatures and fields.
+  decoder/                   Decoder internals: free functions over *Decoder that
+                             only this package can reach.
+    ifd_graph.zig            Next-IFD chain and tag 330 children on demand, with
+                             cycle, depth and count checks.
+    report.zig               emitDetailed (per-IFD flags; holds a chunk's records
+                             in finding_capture), the INFO tag scan, the first
+                             discrepancy and the first limit site.
+    dir_rules.zig            Directory rules per IFD (conformance, presence,
+                             GeoKeys, should), finding 19 JPEG segment geometry,
+                             and the pass over IFDs a stop left unreached.
+    walk.zig                 validateAllStripsAndTiles: every page and chunk, the
+                             growing destination buffer, the decoded-extent check
+                             and the LZW missing-EOD tolerance.
+    chunk_geometry.zig       Chunk arrays (strips, tiles, tiles through strip
+                             tags), planes, expected decoded extents, BitsPerSample
+                             and raster limits, all checked before a Source read.
+    chunk_decode.zig         decodeStrip / decodeTile: the chunk's extent, the
+                             codec dispatch, then the inverse Predictor.
+    codecs.zig               supported_compressions, FillOrder handling, and
+                             decodeBytes with one function per codec.
+    codec_jpeg.zig           JPEG-in-TIFF, DNG Lossy JPEG and JPEG XL: validate,
+                             forward nested findings, then decode.
+    ojpeg.zig                Old-style JPEG (6): one composed decode per IFD, its
+                             chunks as row bands, finding 25, JIF thumbnails.
+    chunk_extent.zig         Pure extent arithmetic.
+    ifd_scalars.zig          Scalar and pair tag readers.
+    finding_capture.zig      Holds a chunk's findings across buffer attempts.
+    *_test.zig               Decoder tests, with test_fixtures.zig.
   version.zig                Single-source-of-truth version string
   ffi.zig                    C FFI exports — tiffz_version() proves the FFI roundtrip;
                              rest of the surface lands alongside its M3+ impl

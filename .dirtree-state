@@ -33,7 +33,8 @@ annotate=[
 	scripts/check-libjxlz-seed = Prove zigDeps cache seed matches jpegz's declared private libjxlz rev
 	src/compressions/jpeg.zig = TIFF TN2 JPEG stream preparation, exact host-offset mapping, strict validation, and cleanroom decode
 	src/compressions/lerc.zig = LERC-in-TIFF (Compression=34887) codec adapter: strict LercParameters parse (codec_version 2..6, add_compression 0/1/2), chains Deflate/Zstd post-filter, then calls lercz C ABI via lerc_getBlobInfo + lerc_decode.
-	src/decoder.zig = Tag 330 follows the next-IFD chain; a discrepancy is class, offset, and type
+	src/decoder = Decoder internals behind the public Decoder: IFD graph, reporting, directory rules, validation walk, chunk geometry and decode, codecs, old-style JPEG
+	src/decoder.zig = Public Decoder: state, open, deinit and one alias per public method; tag 330 follows the next-IFD chain; a discrepancy is class, offset, and type
 	src/errors.zig = Append-only statuses; 26 is early T.6 EOFB, 27 and 28 are IFD-depth and bytes-visited limits
 	src/ffi.zig = C ABI: open-from-buffer, validate, findings callback, decode-rgba
 	src/findings.zig = Typed source/code callback ABI with four-way verdicts, complete strict JPEG XL leaf-code classification, mapped codes, and offset provenance.

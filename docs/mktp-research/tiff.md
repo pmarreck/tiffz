@@ -8,7 +8,7 @@ The suite gate compiles tests with `-Doptimize=ReleaseSafe` (see the flake's `ch
 
 ## Supported compression codes
 
-`Decoder.supported_compressions` in `src/decoder.zig` is the dispatch list. A code absent from it is not decoded. Old JPEG (Compression=6) is absent on purpose (SPEC §3).
+`Decoder.supported_compressions` (defined in `src/decoder/codecs.zig`) is the dispatch list. A code absent from it is not decoded. When this pass ran, Old JPEG (Compression=6) was absent on purpose (SPEC §3); it has been read best-effort, as libtiff reads it, since 2026-11-07.
 
 | Code | Name | Objective payload check already in tree | This pass |
 |---|---|---|---|

@@ -9,10 +9,10 @@ const Source = parser.Source;
 const BufferHandle = parser.source.BufferHandle;
 const ifd_mod = parser.ifd;
 const tags = parser.tags;
-const Workspace = @import("workspace.zig").Workspace;
-const findings_mod = @import("findings.zig");
-const presence = @import("ifd_presence.zig");
-const decoder = @import("decoder.zig");
+const Workspace = @import("../workspace.zig").Workspace;
+const findings_mod = @import("../findings.zig");
+const presence = @import("../ifd_presence.zig");
+const decoder = @import("../decoder.zig");
 const Decoder = decoder.Decoder;
 const ReportClass = decoder.ReportClass;
 
