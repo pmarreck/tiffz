@@ -50,6 +50,7 @@ const compatibleLzwExtent = chunk_extent.compatibleLzwExtent;
 const subsampledYCbCrExtent = chunk_extent.subsampledYCbCrExtent;
 const checkedMul = chunk_extent.checkedMul;
 const stripRowSpan = chunk_extent.stripRowSpan;
+const finding_capture = @import("finding_capture.zig");
 const ifd_scalars = @import("ifd_scalars.zig");
 const readYCbCrSubSampling = ifd_scalars.readYCbCrSubSampling;
 const readScalarU32 = ifd_scalars.readScalarU32;
@@ -137,6 +138,9 @@ pub const Decoder = struct {
     /// See `src/findings.zig` for the per-finding payload semantics.
     finding_cb: findings_mod.Callback = null,
     finding_userdata: ?*anyopaque = null,
+    /// Set while one chunk is decoded into a growing buffer: findings are held
+    /// there and delivered once the chunk is done (see finding_capture.zig).
+    capture: ?*finding_capture.Capture = null,
     /// One-shot flag for `old_style_lzw_codes` — LZW falls back from
     /// new-style to old-style per strip on malformed streams; surface
     /// the file-level compatibility fact only once.
@@ -374,6 +378,21 @@ pub const Decoder = struct {
         if (offset_is_exact) flags |= findings_mod.MetadataFlags.offset_is_exact;
         if (self.after_stop_pass) flags |= findings_mod.MetadataFlags.after_stop;
         if (self.presence_deferred_ifd) flags |= findings_mod.MetadataFlags.presence_deferred;
+        if (self.capture) |capture| held: {
+            // Held for runWithGrowingDest; if it cannot be held, deliver it
+            // now rather than lose it.
+            capture.record(.{
+                .source = @intFromEnum(source_decoder),
+                .code = finding_code,
+                .mapped = mapped_finding_code orelse 0,
+                .verdict = @intFromEnum(verdict),
+                .offset = byte_offset orelse 0,
+                .host = host_byte_offset orelse 0,
+                .flags = flags,
+                .payload = payload,
+            }) catch break :held;
+            return;
+        }
         cb(
             self.finding_userdata,
             @intFromEnum(source_decoder),
@@ -1379,11 +1398,36 @@ pub const Decoder = struct {
         chunk_index: u32,
         workspace: *Workspace,
     ) errors.Error!usize {
+        // Each attempt reruns the chunk's decode and emits its findings again;
+        // hold them and deliver each once the chunk is done (finding_capture).
+        const cb = self.finding_cb orelse return self.growUntilDecoded(dest_buf, max_dest_bytes, kind, ifd_index, chunk_index, workspace);
+        if (self.capture != null) return error.Bug;
+        var capture = finding_capture.Capture.init(self.allocator);
+        defer capture.deinit();
+        self.capture = &capture;
+        const result = self.growUntilDecoded(dest_buf, max_dest_bytes, kind, ifd_index, chunk_index, workspace);
+        self.capture = null;
+        capture.deliver(cb, self.finding_userdata);
+        return result;
+    }
+
+    fn growUntilDecoded(
+        self: *Decoder,
+        dest_buf: *[]u8,
+        max_dest_bytes: usize,
+        kind: ChunkKind,
+        ifd_index: usize,
+        chunk_index: u32,
+        workspace: *Workspace,
+    ) errors.Error!usize {
         while (true) {
             const result = switch (kind) {
                 .strip => self.decodeStrip(ifd_index, chunk_index, dest_buf.*, workspace),
                 .tile => self.decodeTile(ifd_index, chunk_index, dest_buf.*, workspace),
             };
+            // An attempt that cannot be closed stays held and is delivered
+            // as it is, so a failed allocation loses nothing.
+            if (self.capture) |capture| capture.endAttempt() catch {};
             if (result) |written| return written else |err| switch (err) {
                 error.DestTooSmall => {
                     if (dest_buf.len >= max_dest_bytes) return err;
@@ -2745,8 +2789,10 @@ fn enforceRasterLimits(self: *Decoder, width: u32, length: u32, samples: u16) er
 // ---- tests ----
 
 test {
+    _ = finding_capture;
     _ = chunk_extent;
     _ = ifd_scalars;
     _ = @import("decoder_test.zig");
     _ = @import("decoder_subifd_test.zig");
+    _ = @import("decoder_retry_test.zig");
 }
