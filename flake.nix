@@ -419,10 +419,10 @@
 
         # External-consumer contract for tiffz's exported native codec
         # artifacts: a separate package (tests/lerc_consumer_pkg, tiffz as a
-        # path dependency) must resolve `artifact("lerc")` and
-        # `artifact("zstd")`, then link and call both C ABIs. This is the
-        # downstream static-archive shape that failed for validate; it goes red
-        # if either installArtifact re-export is dropped.
+        # path dependency) must resolve `artifact("lerc")`, `artifact("zstd")`,
+        # `artifact("lzma")` and `artifact("webp")`, then link and call each C
+        # ABI. This is the downstream static-archive shape that failed for
+        # validate; it goes red if any installArtifact re-export is dropped.
         checks.lerc-artifact-export = pkgs.stdenv.mkDerivation {
           pname = "tiffz-native-codec-artifact-export";
           version = "0.1.0";

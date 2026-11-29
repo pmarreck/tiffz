@@ -2,7 +2,7 @@
 //! This package is the downstream shape that failed for validate: an
 //! independent build resolves artifacts from `b.dependency("tiffz", ...)` and
 //! links their C ABIs without tiffz's module graph. If tiffz stops installing
-//! either artifact, the dependency lookup here fails and the contract goes red.
+//! any of them, the dependency lookup here fails and the contract goes red.
 const std = @import("std");
 
 pub fn build(b: *std.Build) void {
@@ -13,11 +13,10 @@ pub fn build(b: *std.Build) void {
         .target = target,
         .optimize = optimize,
     });
-    // The contract under test: both artifacts must be discoverable by name
-    // from a downstream package. Each must be the instance tiffz's module uses.
-    const lerc = tiffz_dep.artifact("lerc");
-    const zstd = tiffz_dep.artifact("zstd");
-
+    // The contract under test: every native codec archive tiffz links must be
+    // discoverable by name from a downstream package, and each must be the
+    // instance tiffz's module uses. A consumer that merges archives needs all
+    // four (validate hit unresolved lzma_* symbols when one was missing).
     const exe = b.addExecutable(.{
         .name = "lerc-consumer",
         .root_module = b.createModule(.{
@@ -27,11 +26,12 @@ pub fn build(b: *std.Build) void {
             .link_libc = true,
         }),
     });
-    exe.root_module.linkLibrary(lerc);
-    exe.root_module.linkLibrary(zstd);
+    inline for (.{ "lerc", "zstd", "lzma", "webp" }) |name| {
+        exe.root_module.linkLibrary(tiffz_dep.artifact(name));
+    }
     b.installArtifact(exe);
 
     const run = b.addRunArtifact(exe);
-    const run_step = b.step("run", "Run the LERC and Zstandard C ABI consumer proof");
+    const run_step = b.step("run", "Run the LERC, Zstandard, liblzma and libwebp C ABI consumer proof");
     run_step.dependOn(&run.step);
 }

@@ -211,7 +211,7 @@ pub fn build(b: *std.Build) void {
     // liblzma (xz 5.8.3, 0BSD) decoder subset, built from the pinned upstream
     // release by deps/liblzma. Provides the codec for Compression=34925
     // (LZMA2 in the .xz container). Re-exported like lerc for external
-    // static-archive consumers.
+    // static-archive consumers (contract test: tests/lerc_consumer_pkg).
     const lzma_dep = b.dependency("liblzma", .{
         .target = target,
         .optimize = optimize,
@@ -222,7 +222,8 @@ pub fn build(b: *std.Build) void {
 
     // libwebp 1.6.0 (BSD-3-Clause), decoder only, built from the pinned
     // upstream release by deps/libwebp. Provides the codec for
-    // Compression=50001 (WebP). Re-exported like lerc and lzma.
+    // Compression=50001 (WebP). Re-exported like lerc and lzma (contract
+    // test: tests/lerc_consumer_pkg).
     const webp_dep = b.dependency("libwebp", .{
         .target = target,
         .optimize = optimize,
