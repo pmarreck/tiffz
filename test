@@ -72,6 +72,9 @@ run_subtest "convert to and from TIFF, PNG and BMP against libtiff and ImageMagi
 run_subtest "corruption-coverage scorer" \
     tests/cli/corruption_coverage_test
 
+run_subtest "corruption-coverage floors and tiffz lookup" \
+    tests/cli/corruption_coverage_floors_test
+
 run_subtest "real-file corpus lists and corpus-diff" \
     tests/cli/real_corpus_test
 
