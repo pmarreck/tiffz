@@ -8,7 +8,9 @@ const Source = parser.Source;
 const BufferHandle = parser.source.BufferHandle;
 const Workspace = @import("../workspace.zig").Workspace;
 const Decoder = @import("../decoder.zig").Decoder;
-const writeGrayStrip = @import("test_fixtures.zig").writeGrayStrip;
+const test_fixtures = @import("test_fixtures.zig");
+const writeGrayStrip = test_fixtures.writeGrayStrip;
+const readFixture = test_fixtures.readFixture;
 
 const Outcome = struct { err: ?anyerror, completed: bool };
 
@@ -52,19 +54,6 @@ test "walkCompleted: a Malformed strip that stops the walk mid-way leaves it inc
     // 10 bytes for a 16-byte raster: the decoded extent fails at the strip.
     var buf: [256]u8 = undefined;
     try std.testing.expectEqual(Outcome{ .err = error.Malformed, .completed = false }, try walk(grayPage(&buf, 10)));
-}
-
-fn readFixture(path: []const u8) ![]u8 {
-    const io = std.testing.io;
-    const file = try std.Io.Dir.cwd().openFile(io, path, .{});
-    defer file.close(io);
-    const stat = try file.stat(io);
-    const buf = try std.testing.allocator.alloc(u8, @intCast(stat.size));
-    errdefer std.testing.allocator.free(buf);
-    var read_buf: [4096]u8 = undefined;
-    var reader = file.reader(io, &read_buf);
-    try reader.interface.readSliceAll(buf);
-    return buf;
 }
 
 test "walkCompleted: the Canon EOS 40D CR2 completes the walk and fails Malformed; truncated to half, it stops early" {

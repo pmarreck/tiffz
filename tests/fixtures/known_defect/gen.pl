@@ -1,13 +1,14 @@
 #!/usr/bin/env perl
 # gen.pl OUTDIR: spec-built classic little-endian TIFFs for validate's
 # KNOWN_DEFECT registry controls (Kodak MinSampleValue, Canon CR2 IFD0
-# BitsPerSample). Each IFD is a list of [tag, type, [values]] or
-# [tag, 'ascii', "string"]; RATIONAL (type 5) values are numerator,
-# denominator pairs. Entries are written in ascending tag order and values
-# that do not fit in 4 bytes go out of line, word-aligned.
+# BitsPerSample, Sony ARW raw SubIFD layouts L1 to L3). Each IFD is a list of
+# [tag, type, [values]] or [tag, 'ascii', "string"]; RATIONAL (type 5) values
+# are numerator, denominator pairs. Entries are written in ascending tag order,
+# unless the IFD sets keep_order (the Sony layouts), and values that do not fit
+# in 4 bytes go out of line, word-aligned.
 use strict; use warnings;
 my $out = shift or die "usage: gen.pl OUTDIR\n";
-my %size = (1 => 1, 2 => 1, 3 => 2, 4 => 4);
+my %size = (1 => 1, 2 => 1, 3 => 2, 4 => 4, 7 => 1, 8 => 2);
 
 # Lay out IFDs (IFD0 chain plus at most one SubIFD hanging off IFD0) and a
 # strip per IFD. Returns the file bytes.
@@ -26,7 +27,7 @@ sub build {
     # Offsets of each IFD: compute sizes, values follow each IFD.
     my $pos = length $buf; $pos++ if $pos % 2;
     for my $d (@all) {
-        my @e = sort { $a->[0] <=> $b->[0] } @{ $d->{entries} };
+        my @e = $d->{keep_order} ? @{ $d->{entries} } : sort { $a->[0] <=> $b->[0] } @{ $d->{entries} };
         $d->{sorted} = \@e;
         $d->{off} = $pos;
         my $len = 2 + 12 * @e + 4;
@@ -63,7 +64,7 @@ sub encode {
     my ($type, $v) = @_;
     return (2, $v . "\0", length($v) + 1) if $type eq 'ascii';
     return (5, pack("V*", @$v), @$v / 2) if $type eq '5';
-    my $f = { 1 => 'C', 3 => 'v', 4 => 'V' }->{$type};
+    my $f = { 1 => 'C', 3 => 'v', 4 => 'V', 7 => 'C', 8 => 'v' }->{$type};
     return ($type, pack("$f*", @$v), scalar @$v);
 }
 sub vlen { my ($t, $type, $v) = @{ $_[0] }; return $type eq 'ascii' ? length($v) + 1 : $type eq '5' ? 4 * @$v : $size{$type} * @$v }
@@ -140,3 +141,90 @@ write_file('canon-cr2-ifd0-bps-near-subifd.tif',
 # Passing control: the Canon IFD0 shape with SamplesPerPixel 3 written.
 write_file('canon-cr2-ifd0-bps-control-spp-present.tif',
     build(ifds => [{ entries => canon_ifd0(extra => [[277, 3, [3]]]), strip => $jpeg_stub }]));
+
+# Sony ARW raw SubIFD layouts (owner admitted L1 to L3 on 2026-11-28; validate
+# asked for these the same day). IFD0 is a sound 8x8 gray image with Make SONY
+# and a SubIFDs entry. The SubIFD is an 8x8 12-bit CFA raw image whose entries
+# follow the order of real ARW raw SubIFDs, trimmed to the tags that matter,
+# with Compression 32767 (SHORT, count 1) and an arbitrary 96-byte payload.
+# Each layout is its set of out-of-order (tag, previous tag) pairs, as finding
+# 17 reports them:
+#   L1 (ARW 2.1 to 2.3.2): (011A,011C) (7000,828E) (0111,7020)
+#   L2 (ARW 2.3.3, 2.3.5): L1 plus (7316,C61D) (74C7,C620)
+#   L3 (ARW 4.0, 4.0.1):   L1 plus (74C7,C620) (0102,C61D)
+# validate's repair-to-pass sorts the SubIFD and sets Compression 32768; the
+# *-repaired files are that repair, and must pass with finding 16 as the only
+# remaining record about the raw image.
+my %sony_raw_entry = (
+    0x00FE => [4, [0]],          0x0100 => [3, [8]],        0x0101 => [3, [8]],
+    0x0102 => [3, [12]],         0x0106 => [3, [32803]],    0x0111 => [4, []],
+    0x0115 => [3, [1]],          0x0116 => [4, [8]],        0x0117 => [4, [96]],
+    0x011A => [5, [300, 1]],     0x011B => [5, [300, 1]],   0x011C => [3, [1]],
+    0x0128 => [3, [2]],          0x7000 => [3, [0]],        0x7001 => [3, [0]],
+    0x7020 => [4, [0]],          0x7310 => [3, [0, 0, 0, 0]], 0x7313 => [8, [0, 0, 0, 0]],
+    0x7316 => [3, [0]],          0x74C7 => [4, [0, 0]],     0x74C8 => [4, [0, 0]],
+    0x828D => [3, [2, 2]],       0x828E => [1, [0, 1, 1, 2]], 0xC61D => [3, [4095]],
+    0xC61F => [4, [0, 0]],       0xC620 => [4, [8, 8]],
+);
+my @sony_l1 = (0x00FE, 0x0100, 0x0101, 0x0102, 0x0103, 0x0106, 0x0115, 0x011C, 0x011A, 0x011B,
+    0x0128, 0x828D, 0x828E, 0x7000, 0x7001, 0x7020, 0x0111, 0x0116, 0x0117);
+my %sony_order = (
+    l1 => [@sony_l1],
+    l2 => [@sony_l1, 0x7310, 0x7313, 0xC61D, 0x7316, 0xC61F, 0xC620, 0x74C7, 0x74C8],
+    l3 => [(grep { $_ != 0x0102 } @sony_l1), 0x7310, 0x7313, 0x7316, 0xC61F, 0xC620, 0x74C7, 0x74C8, 0xC61D, 0x0102],
+);
+# The raw SubIFD with entries in `order` (sorted when `sorted`), Compression `comp`.
+sub sony_raw {
+    my (%o) = @_;
+    my @order = @{ $o{order} };
+    @order = sort { $a <=> $b } @order if $o{sorted};
+    my @e = map { $_ == 0x0103 ? [$_, 3, [$o{comp} // 32767]] : [$_, @{ $sony_raw_entry{$_} }] } @order;
+    return { entries => \@e, keep_order => 1, strip => $o{strip} // ("\x5A" x 96) };
+}
+sub sony_ifd0 {
+    my (%o) = @_;
+    return [
+        [256, 3, [8]], [257, 3, [8]], [258, 3, [8]], [259, 3, [$o{comp} // 1]], [262, 3, [1]],
+        [271, 'ascii', $o{make} // 'SONY'], [272, 'ascii', $o{model} // 'Synthetic ARW'],
+        [273, 4, []], [277, 3, [1]], [278, 3, [8]], [279, 4, [64]],
+        [282, 5, [72, 1]], [283, 5, [72, 1]], [296, 3, [2]], [330, 4, []],
+        @{ $o{extra} // [] },
+    ];
+}
+sub sony {
+    my (%o) = @_;
+    my $ifd0 = { entries => sony_ifd0(%{ $o{ifd0} // {} }), strip => chr(128) x 64 };
+    return build(ifds => [$ifd0], subifd => sony_raw(%{ $o{raw} }));
+}
+for my $l (qw(l1 l2 l3)) {
+    my $model = 'Synthetic ARW ' . uc $l;
+    write_file("sony-arw-$l-exemplar.tif", sony(ifd0 => { model => $model }, raw => { order => $sony_order{$l} }));
+    write_file("sony-arw-$l-repaired.tif", sony(ifd0 => { model => $model }, raw => { order => $sony_order{$l}, sorted => 1, comp => 32768 }));
+}
+# Near-matches, each from L1.
+# A pair missing: StripOffsets moved ahead of SamplesPerPixel, 7020 at the end.
+write_file('sony-arw-near-pair-missing.tif', sony(raw => { order => [0x00FE, 0x0100, 0x0101, 0x0102, 0x0103, 0x0106,
+    0x0111, 0x0115, 0x0116, 0x0117, 0x011C, 0x011A, 0x011B, 0x0128, 0x828D, 0x828E, 0x7000, 0x7001, 0x7020] }));
+# An extra pair: StripByteCounts ahead of RowsPerStrip, (0116,0117).
+write_file('sony-arw-near-extra-pair.tif', sony(raw => { order => [@sony_l1[0 .. 16], 0x0117, 0x0116] }));
+# A pair outside the SubIFD: (011A,011C) moves to IFD0, which writes
+# PlanarConfiguration ahead of XResolution; the SubIFD has the other two.
+{
+    my $ifd0 = { entries => sony_ifd0(), strip => chr(128) x 64, keep_order => 1 };
+    my @e = sort { $a->[0] <=> $b->[0] } @{ $ifd0->{entries} }, [284, 3, [1]];
+    my ($planar) = grep { $_->[0] == 284 } @e;
+    @e = grep { $_->[0] != 284 } @e;
+    my ($xres) = grep { $e[$_][0] == 282 } 0 .. $#e;
+    splice @e, $xres, 0, $planar;
+    $ifd0->{entries} = \@e;
+    write_file('sony-arw-near-pair-outside.tif', build(ifds => [$ifd0], subifd => sony_raw(order => [0x00FE, 0x0100, 0x0101,
+        0x0102, 0x0103, 0x0106, 0x0115, 0x011A, 0x011B, 0x011C, 0x0128, 0x828D, 0x828E, 0x7000, 0x7001, 0x7020, 0x0111, 0x0116, 0x0117])));
+}
+write_file('sony-arw-near-compression-32766.tif', sony(raw => { order => $sony_order{l1}, comp => 32766 }));
+# Compression 32767 in IFD0; the SubIFD keeps the L1 pairs as an uncompressed
+# 12-bit raster (96 bytes for 8x8).
+write_file('sony-arw-near-32767-in-ifd0.tif', sony(ifd0 => { comp => 32767 }, raw => { order => $sony_order{l1}, comp => 1 }));
+# Further registry controls (validate's known_defect_state.md item 10).
+write_file('sony-arw-near-make-not-sony.tif', sony(ifd0 => { make => 'Minolta' }, raw => { order => $sony_order{l1} }));
+write_file('sony-arw-near-pairs-without-32767.tif', sony(raw => { order => $sony_order{l1}, comp => 32769 }));
+write_file('sony-arw-near-32767-without-pairs.tif', sony(raw => { order => $sony_order{l1}, sorted => 1 }));

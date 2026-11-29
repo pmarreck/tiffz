@@ -342,3 +342,18 @@ pub const ChainedTypeZeroRecords = struct {
         self.count += 1;
     }
 };
+
+/// The bytes of a file under the project root (tests run from it), owned by
+/// std.testing.allocator.
+pub fn readFixture(path: []const u8) ![]u8 {
+    const io = std.testing.io;
+    const file = try std.Io.Dir.cwd().openFile(io, path, .{});
+    defer file.close(io);
+    const stat = try file.stat(io);
+    const buf = try std.testing.allocator.alloc(u8, @intCast(stat.size));
+    errdefer std.testing.allocator.free(buf);
+    var read_buf: [4096]u8 = undefined;
+    var reader = file.reader(io, &read_buf);
+    try reader.interface.readSliceAll(buf);
+    return buf;
+}
