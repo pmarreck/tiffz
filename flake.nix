@@ -422,7 +422,8 @@
         # path dependency) must resolve `artifact("lerc")`, `artifact("zstd")`,
         # `artifact("lzma")` and `artifact("webp")`, then link and call each C
         # ABI. This is the downstream static-archive shape that failed for
-        # validate; it goes red if any installArtifact re-export is dropped.
+        # validate; it goes red if any installArtifact re-export is dropped,
+        # or if tiffz installs a static archive the package does not list.
         checks.lerc-artifact-export = pkgs.stdenv.mkDerivation {
           pname = "tiffz-native-codec-artifact-export";
           version = "0.1.0";
