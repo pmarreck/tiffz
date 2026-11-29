@@ -77,17 +77,17 @@
     "libjxlz-src": {
       "flake": false,
       "locked": {
-        "lastModified": 1795842572,
-        "narHash": "sha256-Q1J0biRnJ0GINpGNrWNd9f0d1+nxNmNcVwfAMCkzR5Q=",
+        "lastModified": 1795945729,
+        "narHash": "sha256-Bh8VwRN7l+7TZ3LjIHyCn1eUxukBonWDlMRwWoQ7bQ8=",
         "ref": "yolo",
-        "rev": "1d3c7b2093ccf3b86ddbf78f1a04076963ec2c3c",
-        "revCount": 3623,
+        "rev": "ded591efe06173ac26f5d4e52eade003e3832a50",
+        "revCount": 3702,
         "type": "git",
         "url": "ssh://git@github.com/pmarreck/libjxlz"
       },
       "original": {
         "ref": "yolo",
-        "rev": "1d3c7b2093ccf3b86ddbf78f1a04076963ec2c3c",
+        "rev": "ded591efe06173ac26f5d4e52eade003e3832a50",
         "type": "git",
         "url": "ssh://git@github.com/pmarreck/libjxlz"
       }

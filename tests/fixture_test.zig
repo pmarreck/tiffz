@@ -2165,15 +2165,19 @@ test "JPEG-in-TIFF: corrupt strip surfaces error.JpegInTiffPayload through the p
         try dec.validateAllStripsAndTiles(&ws);
     }
 
-    // Locate the JPEG strip (StripOffsets[0]) before corrupting.
-    const strip_off: usize = blk: {
+    // Locate the JPEG strip (StripOffsets[0], StripByteCounts[0]) before corrupting.
+    const strip: struct { off: usize, len: usize } = blk: {
         var probe = tiffz.source.BufferHandle.init(bytes);
         const psrc = tiffz.Source.fromBuffer(&probe);
         var pdec = try tiffz.Decoder.open(allocator, psrc);
         defer pdec.deinit();
         const dir = try pdec.ifd(0);
-        break :blk ifdScalarU32(dir, tiffz.tags.strip_offsets, pdec.endian) orelse return error.Malformed;
+        break :blk .{
+            .off = ifdScalarU32(dir, tiffz.tags.strip_offsets, pdec.endian) orelse return error.Malformed,
+            .len = ifdScalarU32(dir, tiffz.tags.strip_byte_counts, pdec.endian) orelse return error.Malformed,
+        };
     };
+    const strip_off = strip.off;
 
     // The abbreviated image datastream begins SOI (FF D8) then SOF0 (FF C0).
     // Guard the assumed layout so a regenerated fixture fails loudly here rather
@@ -2208,23 +2212,41 @@ test "JPEG-in-TIFF: corrupt strip surfaces error.JpegInTiffPayload through the p
         recorder.count(.unsupported_compression_skipped),
     );
 
+    // The first corrupt jpegz finding is the nested cause. jpegz walks on past
+    // a damaged marker (jpegz 86f21e7), so more findings follow it. Each one
+    // with a leaf offset must map exactly into the strip. One without a leaf
+    // offset reports an absence, here "no SOF marker found", and must not
+    // gain an invented host offset or claim exactness.
     var saw_exact_nested_cause = false;
+    var unlocated_corrupt: usize = 0;
+    var first_corrupt = true;
     for (recorder.findings.items) |finding| {
         if (finding.source != .jpegz or finding.verdict != .corrupt) continue;
-        try std.testing.expect(finding.byte_offset != null);
-        try std.testing.expect(finding.host_byte_offset != null);
+        defer first_corrupt = false;
+        const leaf = finding.byte_offset orelse {
+            try std.testing.expect(!first_corrupt); // the cause has a location
+            try std.testing.expectEqual(@as(?u64, null), finding.host_byte_offset);
+            try std.testing.expect(!finding.offset_is_exact);
+            unlocated_corrupt += 1;
+            continue;
+        };
         try std.testing.expect(finding.offset_is_exact);
+        const host: usize = @intCast(finding.host_byte_offset orelse return error.TestUnexpectedResult);
         // This fixture is Tech Note 2 Mode 2: the leaf offset is in the
-        // spliced JPEGTables+strip stream, while the host offset maps back to
-        // the first corrupted strip byte after its SOI.
-        try std.testing.expectEqual(
-            strip_off + 2,
-            @as(usize, @intCast(finding.host_byte_offset.?)),
-        );
-        try std.testing.expect(finding.byte_offset.? != finding.host_byte_offset.?);
-        saw_exact_nested_cause = true;
+        // spliced JPEGTables+strip stream, while the host offset maps back
+        // into the strip, past its SOI.
+        try std.testing.expect(leaf != host);
+        try std.testing.expect(host >= strip_off + 2 and host < strip_off + strip.len);
+        if (first_corrupt) {
+            // The first corrupted strip byte after its SOI.
+            try std.testing.expectEqual(strip_off + 2, host);
+            saw_exact_nested_cause = true;
+        }
     }
     try std.testing.expect(saw_exact_nested_cause);
+    // Keeps the unlocated branch exercised: the zeroed SOF leaves the stream
+    // without a frame header, which jpegz reports with no offset.
+    try std.testing.expect(unlocated_corrupt >= 1);
 }
 
 

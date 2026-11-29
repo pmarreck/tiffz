@@ -17,8 +17,8 @@
         // Compression=7 (JPEG-in-TIFF) at M9.5 and lossless JPEG for
         // DNG raw at M8.
         .jpegz = .{
-            .url = "git+https://github.com/pmarreck/jpegz#76b0dfd94862b5e91b50e7c6fa1f66aeef63b5fb",
-            .hash = "jpegz-0.1.0-staw4LvhIgCzkZcpW1j7RVsOa3qdXwVu4Ywy88HzUxSD",
+            .url = "git+https://github.com/pmarreck/jpegz#ce95b4bc90778849fd143624c2005fa6948a29f9",
+            .hash = "jpegz-0.1.0-staw4FxjJgBmKpQe0XbL1Q5BUYd2JurKEmLxJZ9syVRI",
         },
         // zstdz — Peter's fork of facebook/zstd packaged as a Zig
         // build with the C library vendored. Provides the codec for
