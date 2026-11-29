@@ -53,6 +53,7 @@ diag=""
 batch_decisive=0
 seeds_file=""
 layouts_out=""
+ledger_out=""
 floors_file=""
 master_set=0
 trials_set=0
@@ -149,6 +150,12 @@ options:
   --layouts-out PATH         write each accepted seed's libtiff layout: "seed\tPATH\tBYTES\tCLASS"
                              and "free\tPATH\tSTART\tEND" per uncompressed
                              sample range (half-open), for tiffz-explore
+  --ledger-out PATH          write every scored case, one tab-separated line:
+                             "PROFILE OUTCOME CLASS BOUND SEED ROUND"; replay
+                             one with corruption-reader corrupt PROFILE
+                             --master M --round ROUND --count 1 -- SEED
+                             (shotgun is shotgun_variable). --summarize
+                             reads the file back
 EOF
 }
 
@@ -774,6 +781,9 @@ campaign() {
 	if [ -n "$layouts_out" ]; then
 		: >"$layouts_out" || die "cannot write $layouts_out"
 	fi
+	if [ -n "$ledger_out" ]; then
+		: >"$ledger_out" || die "cannot write $ledger_out"
+	fi
 	printf 'reader=%s\n' "$("$cr_bin" --about 2>/dev/null || printf 'unknown\n')"
 	printf 'tiffz=%s\n' "$tiffz_bin"
 
@@ -927,6 +937,10 @@ EOF
 		done
 	done
 
+	# Before the summary, so a failing run still leaves its cases.
+	if [ -n "$ledger_out" ]; then
+		cp -- "$ledger" "$ledger_out" || die "cannot write $ledger_out"
+	fi
 	local summary_status=0
 	summarize <"$ledger" || summary_status=$?
 	if [ -n "$floors_file" ]; then
@@ -1217,6 +1231,11 @@ while [ "$#" -gt 0 ]; do
 		--layouts-out)
 			[ "$#" -ge 2 ] || die "--layouts-out needs a path"
 			layouts_out="$2"
+			shift 2
+			;;
+		--ledger-out)
+			[ "$#" -ge 2 ] || die "--ledger-out needs a path"
+			ledger_out="$2"
 			shift 2
 			;;
 		--seeds-file)

@@ -28,6 +28,14 @@ The same master seed, trial count, corruption-reader version and tiffz
 build give the same cases and the same outcomes, so the gate compares
 the exact set of detected cases.
 
+`--ledger-out PATH` keeps every scored case as one tab-separated line:
+profile, outcome, class, bound, seed and round. An exploration run under
+a new master uses it to name each miss (an `accept` whose bound is
+`open`) or false alarm, and `corruption-reader corrupt PROFILE --master M
+--round ROUND --count 1 -- SEED` replays that case (shotgun is
+`shotgun_variable`). `--summarize` reads the file back to the run's
+summary lines.
+
 ## Two ceilings: worst case and best case
 
 A TIFF can store the same image with no integrity protection at all or

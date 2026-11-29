@@ -459,6 +459,24 @@ assert_contains "a codec without a check is unchecked" "$subject_out" \
 assert_contains "unchecked misses libtiff rejects count against the open rate" "$subject_out" \
 	"class shotgun unchecked decisive=2 detect=0 free=0 clean=0 ceiling=1.000000 ceiling_est=1.000000 open_rate=0.000000 false_alarm=0 stricter=0"
 
+# --ledger-out keeps every scored case, so a miss (an accepted case libtiff
+# rejects) can be replayed by profile, seed and round after the run.
+ledger_out="$sandbox/ledger.tsv"
+FAKE_MODE=all-detect FAKE_LAYOUT=lzw FAKE_LIBTIFF=error FAKE_UNDETECT="bolter-r1" run_subject \
+	--tiffdump "$bindir/tiffdump" --tiffinfo "$bindir/tiffinfo" "${cov_args[@]}" --ledger-out "$ledger_out"
+assert_contains "the run sees the one open miss" "$subject_out" \
+	"class bolter unchecked decisive=2 detect=1 free=0 clean=0 ceiling=1.000000 ceiling_est=1.000000 open_rate=0.500000 false_alarm=0 stricter=0"
+assert_equal "--ledger-out names the miss by profile, outcome, class, bound, seed and round" 1 \
+	"$(awk -F '\t' -v seed="$sandbox/seed-a.tiff" '$0 == "bolter\taccept\tunchecked\topen\t" seed "\t1" { n++ } END { print n + 0 }' "$ledger_out")"
+assert_equal "--ledger-out has the detected round too" 1 \
+	"$(awk -F '\t' '$1 == "bolter" && $2 == "detect" && $4 == "open" && $6 == "0" { n++ } END { print n + 0 }' "$ledger_out")"
+assert_equal "every --ledger-out line has six fields" 0 \
+	"$(awk -F '\t' 'NF != 6 { n++ } END { print n + 0 }' "$ledger_out")"
+run_summary="$(printf '%s\n' "$subject_out" | grep -E '^(sniper|bolter|shotgun|nuke) decisive=')"
+run_subject --summarize --margin 0.20 <"$ledger_out"
+assert_equal "--summarize reads --ledger-out back to the run's own summary" "$run_summary" \
+	"$(printf '%s\n' "$subject_out" | grep -E '^(sniper|bolter|shotgun|nuke) decisive=')"
+
 FAKE_MODE=mixed FAKE_LAYOUT=lzw run_subject "${cov_args[@]}"
 assert_contains "an unchecked stream libtiff decodes cleanly is probably free" "$subject_out" \
 	"class shotgun unchecked decisive=2 detect=0 free=0 clean=2 ceiling=1.000000 ceiling_est=0.000000 open_rate=na false_alarm=0 stricter=0"
