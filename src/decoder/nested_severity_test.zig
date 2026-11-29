@@ -183,7 +183,8 @@ test "a nested jpegz WARN in a JPEGInterchangeFormat stream carries severity war
 }
 
 // The three severity flag constants are checked with every other
-// MetadataFlags declaration by the header parity test in tests/fixture_test.zig.
+// MetadataFlags declaration by the header parity test in
+// tests/fixture_test/deferral_extent_jxl.zig.
 test "include/tiffz.h defines one TIFFZ_SEVERITY_ constant per NestedSeverity, with its value, and no other" {
     const header = try test_fixtures.readFixture("include/tiffz.h");
     defer std.testing.allocator.free(header);

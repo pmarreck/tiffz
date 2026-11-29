@@ -328,14 +328,19 @@ cli/
 tests/
   cli/cli_test.zig           Spawns zig-out/bin/tiffz, asserts stdout/stderr/exit code
                              for the four CLI surfaces (version/about/help/unknown)
-  fixture_test.zig           Decodes real TIFFs from tests/fixtures/, asserts (a)
-                             cumulative decoded byte count matches expected raw
-                             pixel size, AND (b) full image after photometric
-                             expansion matches the .rgba oracle byte-for-byte.
-                             ifdScalarU16/ifdScalarU32 helpers extract typed
-                             values from IFD entries; decodeFixtureToRgba
-                             stitches Decoder + photometrics into a complete
-                             "open file → RGBA buffer" pipeline.
+  fixture_test.zig           Root of the fixture tests: imports each file in
+                             fixture_test/ and fails if one is left out.
+  fixture_test/              One file per area, about 160 tests in all: decoded
+                             byte counts and full RGBA images against the .rgba
+                             oracles, findings, JPEG-in-TIFF and DNG JPEG, rare
+                             and generated codecs, IFD-entry rules, Predictor,
+                             GeoKeys, presence deferral and extent records.
+    common/                  Helpers several files share: io.zig (loadFile,
+                             ifdScalarU16/U32, LE patching), decode.zig
+                             (decodeFixtureToRgba stitches Decoder +
+                             photometrics into "open file → RGBA buffer"),
+                             recorder.zig (FindingRecorder), builders.zig
+                             (synthetic TIFFs) and rows.zig (IFD-entry rows).
   fixtures/
     uncompressed/            Real ground-truth fixtures from validate's corpus
                              (rgb-3c-8b, minisblack-1c-8b, palette-1c-8b).
@@ -396,7 +401,7 @@ tests/
                              style scan that drifts after row 1030 in zigimg
                              PR #321. ~1.3 MB compressed → ~693 MB RGBA
                              expanded. Oracle pinned via SHA-256 in
-                             fixture_test.zig instead of committing the 693
+                             fixture_test/oracle_codecs.zig, not the 693
                              MB raw .rgba.
 audit/
   coverage_matrix.tsv        Empirical TIFF variant matrix from real-world corpus

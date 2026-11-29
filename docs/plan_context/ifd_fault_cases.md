@@ -62,7 +62,7 @@ PhotometricInterpretation value sets (commit 222a6069). Their arrival
 moved the deterministic draw, so the sniper checksummed case at
 predictor3_deflate_fp32.tif offset 638 (0x31 to 0x21, round 378 case 11,
 a Deflate data error) is no longer drawn. It is pinned as its own replay
-in `tests/fixture_test.zig` (validate, 2026-11-04).
+in `tests/fixture_test/ifd_entry_walk.zig` (validate, 2026-11-04).
 
 To rebuild case N into `out.tif` from its seed, offset and new byte:
 

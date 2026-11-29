@@ -44,7 +44,7 @@ same-named files already under `tests/fixtures/tiled/`, so the
 pre-existing positive oracle tests did NOT exercise the exact bytes
 validate measures. That drift is itself audit-worthy (§8).
 
-Five negative-characterization tests in `tests/fixture_test.zig` under
+Five negative-characterization tests in `tests/fixture_test.zig` (now `tests/fixture_test/audit.zig`, each flipped to `audit 1.0 [fixed]:` once its gate was corrected) under
 the `audit 1.0 [reg]:` prefix assert the WRONG-BUT-CURRENT verdict
 through `Decoder.validateAllStripsAndTiles` (the exact product entry
 Einstein mandated). They keep `./test` green today and will fire

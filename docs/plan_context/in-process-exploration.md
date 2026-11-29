@@ -38,7 +38,7 @@ The explore-parity derivation also builds the executable, so `packages.explore` 
 - a smoke run: 20 case lines, the summary, and exit 2 on a usage error;
 - `tests/explore/exe-floors-check.sh`, an independent control. A floors file listing only seed k makes every round use seed k, so rounds k*per to k*per+per-1 are exactly floors batch k. The executable's detections there must equal the pinned cases the subprocess harness wrote. The check uses seeds 5 (PackBits) and 6 (Zstd), which have mixed outcomes in all four profiles. First run: all eight profile and seed pairs match.
 
-A crash ends the process. The last `case` line names the case, which becomes a fixed replay in `tests/fixture_test.zig`.
+A crash ends the process. The last `case` line names the case, which becomes a fixed replay in a `tests/fixture_test/` file.
 
 ## Free cases in-process
 

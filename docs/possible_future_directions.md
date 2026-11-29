@@ -87,14 +87,14 @@ subsampling=1:1 since they'd lose quality otherwise). tiffz v1
 hard-codes 1:1 for the non-JPEG case.
 
 **Cost:** Medium — needs chroma upsampling at expansion time
-(nearest-neighbour or bilinear). The JPEG-in-TIFF case already
+(nearest-neighbor or bilinear). The JPEG-in-TIFF case already
 works because libjpeg does the upsampling internally.
 
 **Why it's deferred:** No customer fixture has surfaced.
 
 ### 6. planar=separate for tiled layout
 
-**What:** `decodeStrippedSeparateIntoRgba` in fixture_test
+**What:** `decodeStrippedSeparateIntoRgba` in tests/fixture_test/common/decode.zig
 demonstrates separate-planar strip decode. The tiled-layout
 analogue (decode N tile-strips per band, interleave, expand)
 isn't yet wired.
@@ -242,7 +242,7 @@ workflows.
 ### C. JPEG-in-TIFF YCbCr fixture-test path through the public API
 
 **What:** The current YCbCr JPEG-in-TIFF override lives in
-`tests/fixture_test.zig`'s `decodeFixtureToRgba` helper. The
+`tests/fixture_test/common/decode.zig`'s `decodeFixtureToRgba` helper. The
 public API surface (`Decoder.decodeStrip` + `expandRowsToRgba`)
 doesn't expose any equivalent — the caller has to know about the
 quirk and override the photometric themselves. A cleaner shape

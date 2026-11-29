@@ -137,7 +137,7 @@ pub fn main() !void {
 }
 ```
 
-The fixture-test helpers in `tests/fixture_test.zig` show end-to-end
+The fixture-test helpers in `tests/fixture_test/common/decode.zig` show end-to-end
 strip / tile decode and RGBA expansion against ImageMagick / libtiff
 oracles — that's the most accurate reference for the full call
 sequence including planar=separate handling, multi-IFD walks, and

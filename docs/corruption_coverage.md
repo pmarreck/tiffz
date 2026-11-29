@@ -148,7 +148,7 @@ Before findings 17 and 18 it missed twelve: single-byte faults in IFD
 entries, such as a corrupted tag ID or an out-of-range Orientation, that
 libtiff warns about and tiffz decoded around without saying so. validate
 ruled them corrupt (2026-11-03). They are kept as regressions in
-`tests/fixture_test.zig` and listed in
+`tests/fixture_test/ifd_entry_walk.zig` and listed in
 `docs/plan_context/ifd_fault_cases.md`. tiffz's sniper uncompressed rate
 (0.102) now exceeds that class's ceiling estimate (0.091) because it
 also catches two cases libtiff accepts (`stricter` 2). One is a
@@ -247,7 +247,7 @@ Earlier count floors, kept from the old floors file:
   draw sooner and the last checksummed case
   (`predictor3_deflate_fp32.tif`, round 389, item 11 of the batch at
   round 378) was not drawn. That case is also replayed in
-  `tests/fixture_test.zig`, and is in the set again.
+  `tests/fixture_test/ifd_entry_walk.zig`, and is in the set again.
 
 ## Generator repin on 2026-11-22
 
