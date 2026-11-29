@@ -15,19 +15,18 @@ lives inside it. Updated as code lands. Scan this before grepping.
 | `PLAN.md` | Living checklist of work items + milestones. The session-by-session source of truth. |
 | `CODE_MINIMAP.md` | This file. |
 | `LICENSE` | MIT. |
-| `flake.nix` | Nix dev shell with Zig + libtiff + imagemagick + gdal + netpbm + vips + exiftool + hyperfine. `packages.default` and `checks.test` will be added in task #5 once `build.zig` exists. |
-| `.envrc` | direnv: `use flake` + adds `zig-out/bin` to PATH. |
-| `.gitignore` | Excludes the `inbox/` directory (incoming LLM messages, not project state) and Obsidian-vault doc symlinks (jj_cheatsheet, ZIG_RECENT_API_CHANGES, ZIG_0.15_TO_0.16_MIGRATION). |
+| `flake.nix` | Pinned Zig toolchain and dev shell with the reference tools (libtiff, imagemagick, gdal, netpbm, vips, exiftool, hyperfine). Exposes `packages.default`, `packages.debug`, `packages.explore`, `apps.explore` and the `checks.*` gates (`test`, `fuzz`, `corruption-coverage` and the closure and layout checks). |
+| `.envrc` | direnv: `use flake`, then adds this platform's `bin/<PF>/` (from `tools/pf`) to PATH. |
+| `.gitignore` | Excludes the `inbox/` directory (incoming LLM messages, not project state) and the doc symlinks into the shared notes vault (ZIG_RECENT_API_CHANGES, ZIG_0.15_TO_0.16_MIGRATION). |
 
 ## Symlinks (not committed)
 
 | Path | Target |
 |---|---|
-| `AGENTS.md` | `~/Documents-CloudManaged/Obsidian Vaults/Peter Marreck/AGENTS_concise.md.md` |
+| `AGENTS.md` | The shared agent brief in the notes vault, outside the repo |
 | `CLAUDE.md` | same as above |
-| `jj_cheatsheet.md` | `~/dotfiles/docs/jj_reference/jj_cheatsheet.md` |
-| `ZIG_RECENT_API_CHANGES.md` | Obsidian vault |
-| `ZIG_0.15_TO_0.16_MIGRATION.md` | Obsidian vault |
+| `ZIG_RECENT_API_CHANGES.md` | Notes vault |
+| `ZIG_0.15_TO_0.16_MIGRATION.md` | Notes vault |
 
 ## docs/
 
