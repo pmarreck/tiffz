@@ -72,7 +72,14 @@ classification: all-zero Huffman padding (jpegz 63) is `known_defect` and the
 strip still decodes; a recovered truncation or restart fault (missing EOI,
 insufficient data, missing or unexpected restart marker) is `corrupt` and the
 strip is rejected; an unknown marker or unchecked JFIF version is
-`indeterminate`. The consumer decides how to treat a known defect:
+`indeterminate`. Every nested record also carries the nested decoder's own
+severity in `metadata_flags`: `TIFFZ_FINDING_SEVERITY_PRESENT` (bit 6) is set and
+bits 8-10 (`TIFFZ_FINDING_SEVERITY_MASK`, shift 8) hold jpegz's wire value:
+`pass` (0), `info` (1), `warn` (2), `fail` (3), `known_defect` (4). A nested
+WARN on a valid file has verdict `valid`, exactly like a nested INFO, so only
+the severity tells them apart (validate, 2026-11-29). Native tiffz records
+never set the bit, and their severity bits are zero. The consumer decides how
+to treat a known defect:
 
 ```c
 typedef void (*tiffz_finding_callback_t)(

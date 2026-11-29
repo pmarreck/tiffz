@@ -49,7 +49,6 @@ pub fn checkIfdConformance(self: *Decoder, dir: *const Ifd, ifd_index: usize, dn
         var buf: [conformance.max_payload_len]u8 = undefined;
         report.emitDetailed(
             self,
-            .tiffz,
             @intCast(@intFromEnum(finding)),
             null,
             .corrupt,
@@ -90,7 +89,6 @@ fn checkIfdGeoKeys(self: *Decoder, dir: *const Ifd, ifd_index: usize, ifd_offset
         var buf: [geokey.payload_len]u8 = undefined;
         report.emitDetailed(
             self,
-            .tiffz,
             @intCast(@intFromEnum(code)),
             null,
             verdict,
@@ -115,7 +113,6 @@ fn checkIfdShould(self: *Decoder, dir: *const Ifd, ifd_index: usize, ifd_offset:
         var buf: [conformance.should_payload_len]u8 = undefined;
         report.emitDetailed(
             self,
-            .tiffz,
             @intCast(@intFromEnum(findings_mod.InfoFinding.should_deviation)),
             null,
             .valid,
@@ -138,7 +135,6 @@ fn checkIfdPresence(self: *Decoder, dir: *const Ifd, ifd_index: usize, ifd_offse
         var buf: [presence.payload_len]u8 = undefined;
         report.emitDetailed(
             self,
-            .tiffz,
             @intCast(@intFromEnum(findings_mod.InfoFinding.tag_presence_invalid)),
             null,
             .corrupt,
@@ -304,7 +300,6 @@ fn emitJpegGeometry(self: *Decoder, acc: *const jpeg_geometry.Accumulator, ifd_i
             var buf: [jpeg_geometry.payload_len]u8 = undefined;
             report.emitDetailed(
                 self,
-                .tiffz,
                 @intCast(@intFromEnum(findings_mod.InfoFinding.jpeg_segment_geometry_invalid)),
                 null,
                 .corrupt,

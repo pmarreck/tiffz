@@ -292,9 +292,11 @@ src/
                              only this package can reach.
     ifd_graph.zig            Next-IFD chain and tag 330 children on demand, with
                              cycle, depth and count checks.
-    report.zig               emitDetailed (per-IFD flags; holds a chunk's records
-                             in finding_capture), the INFO tag scan, the first
-                             discrepancy and the first limit site.
+    report.zig               emitDetailed for native records and emitNested for
+                             nested ones, with the nested severity (per-IFD flags;
+                             holds a chunk's records in finding_capture), the INFO
+                             tag scan, the first discrepancy and the first limit
+                             site.
     dir_rules.zig            Directory rules per IFD (conformance, presence,
                              GeoKeys, should), finding 19 JPEG segment geometry,
                              and the pass over IFDs a stop left unreached.

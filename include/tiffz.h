@@ -137,6 +137,25 @@ typedef int32_t tiffz_finding_verdict_t;
 /* The record comes from an IFD whose presence check (finding 20) did not run;
  * tiffz_presence_deferred lists those IFDs. */
 #define TIFFZ_FINDING_PRESENCE_DEFERRED UINT32_C(32)
+/* The record comes from a nested decoder (jpegz, jp2z, libjxlz), and bits
+ * 8-10 hold that decoder's own severity for the finding:
+ * (metadata_flags & TIFFZ_FINDING_SEVERITY_MASK) >> TIFFZ_FINDING_SEVERITY_SHIFT
+ * is a tiffz_finding_severity_t. The verdict alone cannot tell a nested WARN
+ * on a valid file from a nested INFO: both are TIFFZ_VERDICT_VALID. Never set
+ * on a native tiffz record, whose severity bits are zero. Unknown severity
+ * values round-trip. */
+#define TIFFZ_FINDING_SEVERITY_PRESENT UINT32_C(64)
+#define TIFFZ_FINDING_SEVERITY_SHIFT UINT32_C(8)
+/* 0x700: bits 8-10. */
+#define TIFFZ_FINDING_SEVERITY_MASK UINT32_C(1792)
+
+/* jpegz's severity wire values. */
+typedef int32_t tiffz_finding_severity_t;
+#define TIFFZ_SEVERITY_PASS ((tiffz_finding_severity_t)0)
+#define TIFFZ_SEVERITY_INFO ((tiffz_finding_severity_t)1)
+#define TIFFZ_SEVERITY_WARN ((tiffz_finding_severity_t)2)
+#define TIFFZ_SEVERITY_FAIL ((tiffz_finding_severity_t)3)
+#define TIFFZ_SEVERITY_KNOWN_DEFECT ((tiffz_finding_severity_t)4)
 
 typedef void (*tiffz_finding_callback_t)(
     void *userdata,

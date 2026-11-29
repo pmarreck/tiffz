@@ -30,12 +30,13 @@ pub fn emitStrictValidationFindings(
             .jp2z => .jp2z,
             .libjxlz => .libjxlz,
         };
-        emitDetailed(
+        emitNested(
             self,
             source,
             @intCast(finding.leaf_code),
             if (finding.code) |code| @intCast(@intFromEnum(code)) else null,
             findings_mod.strictFindingVerdict(finding),
+            finding.severity,
             finding.offset,
             finding.host_offset,
             finding.offset_is_exact,
@@ -149,7 +150,6 @@ pub fn scanIfdForFindings(self: *Decoder, dir: *const Ifd, ifd_index: usize) voi
 pub fn emit(self: *Decoder, finding: findings_mod.InfoFinding, payload: []const u8) void {
     emitDetailed(
         self,
-        .tiffz,
         @intCast(@intFromEnum(finding)),
         null,
         .valid,
@@ -167,11 +167,11 @@ fn emitU32(self: *Decoder, finding: findings_mod.InfoFinding, value: u32) void {
     emit(self, finding, &buf);
 }
 
-/// Emit one fully-qualified finding without flattening a nested decoder's
-/// raw code, mapped code, verdict, or offset provenance.
+/// Emit one native tiffz finding with its verdict and offset provenance.
+/// A nested decoder's finding goes through `emitNested`, which also carries
+/// that decoder's severity.
 pub fn emitDetailed(
     self: *Decoder,
-    source_decoder: findings_mod.SourceDecoder,
     finding_code: i32,
     mapped_finding_code: ?i32,
     verdict: findings_mod.Verdict,
@@ -180,8 +180,44 @@ pub fn emitDetailed(
     offset_is_exact: bool,
     payload: []const u8,
 ) void {
+    deliver(self, .tiffz, finding_code, mapped_finding_code, verdict, byte_offset, host_byte_offset, offset_is_exact, 0, payload);
+}
+
+/// Emit one nested decoder's finding without flattening its raw code, mapped
+/// code, verdict or offset provenance, and with its own severity in the
+/// metadata flags: the verdict alone cannot tell a nested WARN on a valid
+/// file from a nested INFO (validate, 2026-11-29).
+pub fn emitNested(
+    self: *Decoder,
+    source_decoder: findings_mod.SourceDecoder,
+    finding_code: i32,
+    mapped_finding_code: ?i32,
+    verdict: findings_mod.Verdict,
+    severity: compressions_jpeg.jpegz.Severity,
+    byte_offset: ?u64,
+    host_byte_offset: ?u64,
+    offset_is_exact: bool,
+    payload: []const u8,
+) void {
+    std.debug.assert(source_decoder != .tiffz);
+    const severity_flags = findings_mod.NestedSeverity.fromJpegz(severity).flags();
+    deliver(self, source_decoder, finding_code, mapped_finding_code, verdict, byte_offset, host_byte_offset, offset_is_exact, severity_flags, payload);
+}
+
+fn deliver(
+    self: *Decoder,
+    source_decoder: findings_mod.SourceDecoder,
+    finding_code: i32,
+    mapped_finding_code: ?i32,
+    verdict: findings_mod.Verdict,
+    byte_offset: ?u64,
+    host_byte_offset: ?u64,
+    offset_is_exact: bool,
+    extra_flags: u32,
+    payload: []const u8,
+) void {
     const cb = self.finding_cb orelse return;
-    var flags: u32 = 0;
+    var flags: u32 = extra_flags;
     if (mapped_finding_code != null) flags |= findings_mod.MetadataFlags.mapped_code_present;
     if (byte_offset != null) flags |= findings_mod.MetadataFlags.byte_offset_present;
     if (host_byte_offset != null) flags |= findings_mod.MetadataFlags.host_offset_present;
@@ -240,7 +276,6 @@ pub fn emitExtentPastEof(self: *Decoder, ifd_index: u32, e: ifd_mod.ExtentPastEo
     noteDiscrepancy(self, .@"error", anchor, "extent_past_eof");
     emitDetailed(
         self,
-        .tiffz,
         @intCast(@intFromEnum(findings_mod.InfoFinding.extent_past_eof)),
         null,
         .corrupt,

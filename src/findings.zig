@@ -4,8 +4,9 @@
 //! `RoutedFinding` taxonomy in `docs/tiffz_findings_mapping.md`.
 //!
 //! The callback carries a typed producer, raw and optional mapped codes,
-//! four-way verdict, and presence-flagged leaf/host offsets. This keeps nested
-//! JPEG-family findings intact rather than flattening numeric namespaces.
+//! verdict, presence-flagged leaf/host offsets and, for a nested record, the
+//! nested decoder's own severity. This keeps nested JPEG-family findings
+//! intact rather than flattening numeric namespaces.
 //!
 //! INFO findings are PASS-tier observations — files that decode
 //! successfully but have a property worth annotating. Failures are
@@ -221,6 +222,45 @@ pub fn fromStrictVerdict(verdict: @import("jpegz").StrictVerdict) Verdict {
     };
 }
 
+/// A nested decoder's own grade for one of its findings, with jpegz's
+/// `Severity` wire values. A nested WARN on a valid file has verdict valid,
+/// exactly like a nested INFO, so the verdict alone cannot tell them apart
+/// (validate, 2026-11-29). Carried in `MetadataFlags` on every jpegz, jp2z
+/// and libjxlz record; native tiffz records carry none. Unknown values
+/// round-trip, as for `Verdict`.
+pub const NestedSeverity = enum(u3) {
+    pass = 0,
+    info = 1,
+    warn = 2,
+    fail = 3,
+    known_defect = 4,
+    _,
+
+    /// The switch is exhaustive, so a severity jpegz appends fails to
+    /// compile here until tiffz maps it.
+    pub fn fromJpegz(severity: @import("jpegz").Severity) NestedSeverity {
+        return switch (severity) {
+            .pass => .pass,
+            .info => .info,
+            .warn => .warn,
+            .fail => .fail,
+            .known_defect => .known_defect,
+        };
+    }
+
+    /// `MetadataFlags.severity_present` plus this severity in its field.
+    pub fn flags(s: NestedSeverity) u32 {
+        return MetadataFlags.severity_present | (@as(u32, @intFromEnum(s)) << MetadataFlags.severity_shift);
+    }
+
+    /// The nested severity `metadata_flags` carries, or null for a native
+    /// record.
+    pub fn fromFlags(metadata_flags: u32) ?NestedSeverity {
+        if (metadata_flags & MetadataFlags.severity_present == 0) return null;
+        return @enumFromInt(@as(u3, @intCast((metadata_flags & MetadataFlags.severity_mask) >> MetadataFlags.severity_shift)));
+    }
+};
+
 /// Bytes in a finding-23 (`extent_past_eof`) payload.
 pub const extent_past_eof_payload_len = 40;
 
@@ -239,6 +279,14 @@ pub const MetadataFlags = struct {
     /// run; `Decoder.presenceDeferred` lists those IFDs as reach. Numbered by
     /// validate 2026-11-06; scope approved 2026-11-07.
     pub const presence_deferred: u32 = 1 << 5;
+    /// The record comes from a nested decoder, and bits 8-10
+    /// (`severity_mask`) hold its `NestedSeverity`. Never set on a native
+    /// tiffz record, whose severity field is zero.
+    pub const severity_present: u32 = 1 << 6;
+    pub const severity_shift: u32 = 8;
+    pub const severity_mask: u32 = 0b111 << severity_shift;
+    // Only flag constants here: a fixture test checks every declaration
+    // against include/tiffz.h. The encoding helpers are on NestedSeverity.
 };
 
 /// Preserve a strict facade finding's own outcome instead of deriving one from
@@ -271,6 +319,24 @@ pub fn strictFindingVerdict(finding: @import("jpegz").StrictFinding) Verdict {
         else
             .valid,
     };
+}
+
+test "nested severity keeps jpegz's wire value and round-trips through the metadata flags" {
+    const t = @import("std").testing;
+    const jpegz = @import("jpegz");
+    // The field sits clear of every presence bit, so a native record's other
+    // flags never read as a severity.
+    const others = MetadataFlags.mapped_code_present | MetadataFlags.byte_offset_present |
+        MetadataFlags.host_offset_present | MetadataFlags.offset_is_exact |
+        MetadataFlags.after_stop | MetadataFlags.presence_deferred;
+    try t.expectEqual(@as(u32, 0), others & (MetadataFlags.severity_present | MetadataFlags.severity_mask));
+    try t.expectEqual(@as(?NestedSeverity, null), NestedSeverity.fromFlags(others));
+    inline for (@typeInfo(jpegz.Severity).@"enum".fields) |field| {
+        const s = NestedSeverity.fromJpegz(@field(jpegz.Severity, field.name));
+        try t.expectEqual(@as(u3, field.value), @intFromEnum(s));
+        try t.expectEqualStrings(field.name, @tagName(s));
+        try t.expectEqual(@as(?NestedSeverity, s), NestedSeverity.fromFlags(s.flags() | others));
+    }
 }
 
 test "classic JPEG finding verdict follows jpegz's classification over every code and severity" {

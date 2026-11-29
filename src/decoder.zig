@@ -277,4 +277,5 @@ test {
     _ = @import("decoder/ojpeg_test.zig");
     _ = @import("decoder/walk_test.zig");
     _ = @import("decoder/sony_known_defect_test.zig");
+    _ = @import("decoder/nested_severity_test.zig");
 }

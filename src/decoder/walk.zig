@@ -227,7 +227,6 @@ fn acceptDecodedExtent(self: *Decoder, ext: ExpectedExtent, written: usize) erro
         std.mem.writeInt(u32, &buf, excess, .little);
         report.emitDetailed(
             self,
-            .tiffz,
             @intFromEnum(findings_mod.InfoFinding.final_strip_padding_tolerated),
             null,
             .valid,
@@ -282,7 +281,6 @@ fn validateMissingLzwEod(
         self.lzw_missing_eod_fired = true;
         report.emitDetailed(
             self,
-            .tiffz,
             @intFromEnum(findings_mod.InfoFinding.lzw_missing_eod_tolerated),
             null,
             .valid,

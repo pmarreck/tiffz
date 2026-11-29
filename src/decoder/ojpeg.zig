@@ -291,7 +291,7 @@ pub fn validateOjpegIfd(
     std.mem.writeInt(u16, p[18..20], @intFromEnum(d.stage), .little);
     std.mem.writeInt(u32, p[20..24], chunks, .little);
     std.mem.writeInt(u32, p[24..28], decoded, .little);
-    report.emitDetailed(self, .tiffz, @intFromEnum(findings_mod.InfoFinding.ojpeg_best_effort), null, .valid, anchor, null, true, &p);
+    report.emitDetailed(self, @intFromEnum(findings_mod.InfoFinding.ojpeg_best_effort), null, .valid, anchor, null, true, &p);
     report.noteDiscrepancy(self, .warning, anchor, "ojpeg_best_effort");
     dropOjpegDecode(self);
     return false;
@@ -324,7 +324,7 @@ fn validateJifStream(self: *Decoder, dir: *const Ifd) errors.Error!bool {
         const verdict = findings_mod.classicFindingVerdict(finding.code, finding.severity);
         if (verdict == .corrupt) corrupt = true;
         const host_offset: ?u64 = if (finding.offset) |leaf| offset + leaf else null;
-        report.emitDetailed(self, .jpegz, @intCast(@intFromEnum(finding.code)), null, verdict, finding.offset, host_offset, host_offset != null, finding.detail orelse &.{});
+        report.emitNested(self, .jpegz, @intCast(@intFromEnum(finding.code)), null, verdict, finding.severity, finding.offset, host_offset, host_offset != null, finding.detail orelse &.{});
     }
     return corrupt or !validation.isValid();
 }

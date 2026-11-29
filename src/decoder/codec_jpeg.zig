@@ -83,12 +83,13 @@ pub fn decodeJpeg(self: *Decoder, dir: *const Ifd, comp: u16, ext: ChunkExtent, 
             prepared.hostOffset(leaf_offset, ext.offset)
         else
             null;
-        report.emitDetailed(
+        report.emitNested(
             self,
             .jpegz,
             @intCast(@intFromEnum(finding.code)),
             null,
             verdict,
+            finding.severity,
             finding.offset,
             host_offset,
             host_offset != null,
@@ -160,12 +161,13 @@ pub fn decodeJpegXl(self: *Decoder, dir: *const Ifd, comp: u16, ext: ChunkExtent
             .libjxlz => .libjxlz,
         };
         const host_offset = if (finding.offset) |leaf| ext.offset +| leaf else null;
-        report.emitDetailed(
+        report.emitNested(
             self,
             source,
             @intCast(finding.leaf_code),
             if (finding.code) |code| @intCast(@intFromEnum(code)) else null,
             verdict,
+            finding.severity,
             finding.offset,
             host_offset,
             finding.offset_is_exact and host_offset != null,
