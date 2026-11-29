@@ -173,6 +173,15 @@ fn decodeTileRaw(
     }, dest, workspace);
 }
 
+/// Finding 23 for chunk `index` of a chunk the walk leaves undecoded: when
+/// its declared offset plus byte count runs past the end of the file, emit
+/// the record and return SourceShortRead, as decoding it would.
+pub fn checkChunkExtent(self: *Decoder, dir: *const Ifd, ifd_index: usize, layout: ChunkLayout, index: u32) errors.Error!void {
+    const offset = try dir.arrayElementU64(layout.offsets_tag, index, self.endian, self.source);
+    const byte_count = try dir.arrayElementU64(layout.counts_tag, index, self.endian, self.source);
+    if (ifd_mod.endsPastFile(self.source, offset, byte_count)) return chunkPastEnd(self, dir, ifd_index, layout, offset, byte_count);
+}
+
 /// Finding 23, kind 3: strip or tile `offset` + `byte_count` runs past the
 /// end of the file. Emits the record, anchored on the offset array's entry
 /// (validate, 2026-11-07), and returns SourceShortRead.

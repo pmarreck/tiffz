@@ -271,4 +271,5 @@ test {
     _ = @import("decoder/decode_test.zig");
     _ = @import("decoder/subifd_test.zig");
     _ = @import("decoder/retry_test.zig");
+    _ = @import("decoder/ojpeg_test.zig");
 }

@@ -17,6 +17,7 @@ const report = @import("report.zig");
 const dir_rules = @import("dir_rules.zig");
 const walk = @import("walk.zig");
 const chunk_geometry = @import("chunk_geometry.zig");
+const chunk_decode = @import("chunk_decode.zig");
 const codecs = @import("codecs.zig");
 const ifd_scalars = @import("ifd_scalars.zig");
 const readYCbCrSubSampling = ifd_scalars.readYCbCrSubSampling;
@@ -256,6 +257,14 @@ pub fn validateOjpegIfd(
                     report.noteFileClaim(self, err, self.active_chunk_offset);
                     return err;
                 }
+                // The declared extent needs no geometry, so a chunk past
+                // the end of the file is still finding 23 (seen
+                // 2026-11-28: a truncated Canon CR2 kept the intact
+                // file's records).
+                chunk_decode.checkChunkExtent(self, dir, ifd_index, layout, k) catch |extent_err| {
+                    report.noteFileClaim(self, extent_err, self.active_chunk_offset);
+                    return extent_err;
+                };
                 continue;
             };
             const written = walk.runWithGrowingDest(self, dest_buf, max_dest_bytes, layout.kind, ifd_index, k, workspace) catch |err| {
