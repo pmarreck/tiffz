@@ -22,6 +22,8 @@ const ExtentRecords = struct {
     const Record = struct { ifd: u32, kind: u16, tag: u16, start: u64, length: u64, file_size: u64, entry_offset: u64 };
     items: [4]Record = undefined,
     len: usize = 0,
+    /// `walkCompleted` after the walk.
+    walk_completed: bool = false,
     fn callback(userdata: ?*anyopaque, source_decoder: i32, code: i32, mapped: i32, verdict: i32, offset: u64, host: u64, flags: u32, payload: ?[*]const u8, len: usize) callconv(.c) void {
         _ = .{ mapped, offset, host, flags };
         const self: *@This() = @ptrCast(@alignCast(userdata.?));
@@ -92,6 +94,7 @@ fn walk(bytes: []const u8, records: *ExtentRecords) !void {
     var dec = try Decoder.open(allocator, Source.fromBuffer(&handle));
     defer dec.deinit();
     dec.setFindingCallback(&ExtentRecords.callback, @ptrCast(records));
+    defer records.walk_completed = dec.walkCompleted();
     var ws = Workspace.init(allocator);
     defer ws.deinit();
     return dec.validateAllStripsAndTiles(&ws);
@@ -113,12 +116,15 @@ test "a Compression 6 strip past the end of the file is finding 23 when the IFD'
             .file_size = buf.len,
             .entry_offset = offsets_entry,
         }, records.items[0]);
+        try std.testing.expect(!records.walk_completed);
 
         // Control: the same file with the strip inside it fails on the
-        // directory fault alone, with no finding 23.
+        // directory fault alone, with no finding 23, after a complete walk
+        // (the Canon KNOWN_DEFECT gate, validate 2026-11-28).
         _ = file(&buf, shape, strip_bytes);
         var clean: ExtentRecords = .{};
         try std.testing.expectError(error.Malformed, walk(&buf, &clean));
         try std.testing.expectEqual(@as(usize, 0), clean.len);
+        try std.testing.expect(clean.walk_completed);
     }
 }

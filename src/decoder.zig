@@ -92,6 +92,8 @@ pub const Decoder = struct {
     /// How many IFDs, in walk order, have had their directory rules checked
     /// by the current validation walk; a stop checks the rest.
     rules_checked: usize = 0,
+    /// Whether the last validation walk finished (`walkCompleted`).
+    walk_completed: bool = false,
     /// True while `checkUnreachedConformance` runs: every record emitted
     /// then carries `MetadataFlags.after_stop`.
     after_stop_pass: bool = false,
@@ -254,6 +256,7 @@ pub const Decoder = struct {
     pub const decodeTile = chunk_decode.decodeTile;
     pub const photometricAfterDecode = chunk_decode.photometricAfterDecode;
     pub const validateAllStripsAndTiles = walk.validateAllStripsAndTiles;
+    pub const walkCompleted = walk.walkCompleted;
     pub const presenceDeferred = dir_rules.presenceDeferred;
     pub const ojpeg_payload_len = ojpeg.ojpeg_payload_len;
     pub const supported_compressions = codecs.supported_compressions;
@@ -272,4 +275,5 @@ test {
     _ = @import("decoder/subifd_test.zig");
     _ = @import("decoder/retry_test.zig");
     _ = @import("decoder/ojpeg_test.zig");
+    _ = @import("decoder/walk_test.zig");
 }

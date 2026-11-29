@@ -142,3 +142,34 @@ The regression test is src/decoder/ojpeg_test.zig. It covers the IFD 0 shape
 and the IFD 3 shape, each against a control with the strip inside the file.
 It failed before the fix (Malformed, no finding 23) and passes after. No file
 in the 296-file corpus changes.
+
+## validate's ruling and the walk-completed gate (2026-11-28)
+
+validate repins to a525a246 or later, not f214bbaa. It puts the IFD 3
+presence records inside the signature, since the owner's ruling covers
+Canon's CR2 layout as a whole. The match requires all of the following:
+- the CR2 header;
+- IFD 0 at byte 16 and Make `Canon`;
+- IFD 0 Compression 6, with SamplesPerPixel and PhotometricInterpretation
+  absent;
+- IFD 0 BitsPerSample SHORT, count 3, reading 8, 8, 8;
+- the records exactly as listed above, and nothing else.
+
+validate builds its own synthetic exemplar with the header.
+
+Sony and the Nikon Scan DateTime match by repair-to-pass. Canon's records
+are missing tags, which a repair cannot add in place, so validate also gates
+the match on `Decoder.walkCompleted()`. That call is true only when the last
+`validateAllStripsAndTiles` reached its final line, whatever it then
+returned. It is false before any walk and after any early return.
+src/decoder/walk_test.zig pins both sides:
+- a conforming page and a page failing only on a presence record read
+  true;
+- a Malformed strip mid-walk reads false;
+- a walk that stops on a limit after a completed one reads false;
+- the real 40D reads true, with Malformed, and its half-length copy reads
+  false, with SourceShortRead.
+
+Two controlled reds back these tests. With the flag never set, the four
+true-side checks failed. With the flag set at the start of the walk, the
+three false-side checks failed.

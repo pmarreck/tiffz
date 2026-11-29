@@ -300,7 +300,9 @@ src/
                              and the pass over IFDs a stop left unreached.
     walk.zig                 validateAllStripsAndTiles: every page and chunk, the
                              growing destination buffer, the decoded-extent check
-                             and the LZW missing-EOD tolerance.
+                             and the LZW missing-EOD tolerance;
+                             walkCompleted says whether the last walk reached its
+                             end.
     chunk_geometry.zig       Chunk arrays (strips, tiles, tiles through strip
                              tags), planes, expected decoded extents, BitsPerSample
                              readers and raster limits.

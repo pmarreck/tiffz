@@ -46,6 +46,7 @@ const ChunkLayout = chunk_geometry.ChunkLayout;
 /// caller as-is so validate's `routeError` can sort them into
 /// FAIL vs WARN buckets per its taxonomy.
 pub fn validateAllStripsAndTiles(self: *Decoder, workspace: *Workspace) errors.Error!void {
+    self.walk_completed = false;
     validatePages(self, workspace) catch |err| {
         const result = if (errors.isLimit(err)) report.noteLimit(self, err, self.budget.last_offset, ifd_graph.progressIfdIndex(self)) else err;
         // A decode, graph or limit stop leaves every parsed IFD checkable:
@@ -194,7 +195,22 @@ fn validatePages(self: *Decoder, workspace: *Workspace) errors.Error!void {
             };
         }
     }
+    self.walk_completed = true;
     if (nonconforming) return error.Malformed;
+}
+
+/// Whether the last `validateAllStripsAndTiles` finished its walk: every
+/// IFD it meant to visit had its directory rules checked and each strip or
+/// tile handled (decoded, skipped as partial coverage, or for Compression 6
+/// in an IFD with a directory fault, read best-effort), and it returned
+/// from its last line. The walk then returns either success or Malformed
+/// for faults recorded along the way: directory-rule records, or a corrupt
+/// JPEGInterchangeFormat stream, each with its own records. False before
+/// any walk and after a walk any error stopped early, which then returns
+/// that error (validate, 2026-11-28, to gate KNOWN_DEFECT matches that no
+/// repair-to-pass can prove).
+pub fn walkCompleted(self: *const Decoder) bool {
+    return self.walk_completed;
 }
 
 /// Enforce the declared decoded extent and emit the bounded-padding warning
