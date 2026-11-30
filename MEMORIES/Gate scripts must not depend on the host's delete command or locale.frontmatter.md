@@ -24,3 +24,8 @@ tiffz change:
 
 Check both whenever a gate pins a script's stderr or its sorted output, and
 run such a control under two locales.
+
+Since rm_safe 367e84c (2026-11-30), `RM_SAFE_NOTICE=0` mutes the shim's
+outcome notices for one command or script; errors, refusals and the
+OBLITERATE warning still print. Hosts with an older shim ignore it, so
+`find -depth -delete` stays the portable choice in tracked scripts.
