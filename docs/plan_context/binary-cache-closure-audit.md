@@ -44,3 +44,11 @@ The orchestrator asked on 2026-11-29 to hold both. The same bloat appears
 in ocrz, jpegz and validate, and it is going to mechatron-prime as one
 fleet pattern, to be fixed once after the cache plan settles. The audit
 also forbids artifact changes while it runs.
+
+mechatron-prime's rule, relayed by the orchestrator on 2026-11-29: "Please
+do not strip objects or change build behavior solely to make cache
+publication pass; any reference removal must preserve semantics and have
+an independent control." A change made later for its own sake must say
+why it is worth doing beyond the cache. It also needs an independent
+control: the same test results and fixture outputs before and after, and
+a check that fails if the reference returns.
