@@ -83,7 +83,8 @@ provisional). Cells marked provisional are the honest edge of this inventory.
 | GeoTIFF (KeyDirectory, tiepoints, pixel scale, params) | strict (parse) | code | `geotiff.zig`; returns null for plain TIFF |
 | DNG CFA pattern (33421/33422) | partial | code | parsed; not demosaiced |
 | DNG OpcodeList 1/2/3 (51008/51009/51022) | partial | code | opcode structure parsed; parameters left unexecuted (big-endian per DNG §10) |
-| EXIF IFD (34665) / GPS / Interop | unsupported | — | no dedicated ExifIFD descent found; provisional |
+| ASCII type rule (TIFF 6.0 p. 15: 7-bit, NUL-terminated) | strict | code + fixture | FAIL as finding 18 on the 30 tags with an ASCII row in `ifd_conformance.zig`; WARN as finding 26 (`ascii_type.zig`) on every other ASCII entry, private tags included (validate 2026-11-29); IFDs tiffz walks only |
+| EXIF IFD (34665) / GPS / Interop | unsupported | — | no dedicated ExifIFD descent found; provisional. The directory rules (findings 17-20 and 26) never reach it or MakerNotes, where most camera private strings live |
 | XMP (700) | unsupported | — | not parsed |
 
 ## Embedded JPEG family

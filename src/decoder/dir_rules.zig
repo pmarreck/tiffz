@@ -12,6 +12,7 @@ const tags = parser.tags;
 const compressions_jpeg = @import("../compressions/jpeg.zig");
 const findings_mod = @import("../findings.zig");
 const conformance = @import("../ifd_conformance.zig");
+const ascii_type = @import("../ascii_type.zig");
 const jpeg_geometry = @import("../jpeg_geometry.zig");
 const presence = @import("../ifd_presence.zig");
 const geokey = @import("../geokey_check.zig");
@@ -58,10 +59,36 @@ pub fn checkIfdConformance(self: *Decoder, dir: *const Ifd, ifd_index: usize, dn
             conformance.encodePayload(fault, @intCast(ifd_index), entry_offset, &buf),
         );
     }
+    try checkIfdAsciiType(self, dir, ifd_index, ifd_offset, dng);
     const required = checkIfdPresence(self, dir, ifd_index, ifd_offset);
     const geo = try checkIfdGeoKeys(self, dir, ifd_index, ifd_offset);
     try checkIfdShould(self, dir, ifd_index, ifd_offset, dng);
     return faults.items.len > 0 or required or geo;
+}
+
+/// InfoFinding 26, `ascii_type_deviation`, for one IFD (`ascii_type`): an
+/// ASCII entry that no conformance row checks and that breaks TIFF 6.0's
+/// ASCII type rule. Verdict valid, a warning; it never fails validation.
+/// Same payload and anchor as finding 18.
+fn checkIfdAsciiType(self: *Decoder, dir: *const Ifd, ifd_index: usize, ifd_offset: u64, dng: ?conformance.Dng) error{OutOfMemory}!void {
+    var faults: std.ArrayListUnmanaged(conformance.Fault) = .empty;
+    defer faults.deinit(self.allocator);
+    try ascii_type.check(self.allocator, dir, self.endian, dng, &faults);
+    for (faults.items) |fault| {
+        const entry_offset = conformance.entryOffset(ifd_offset, fault.entryIndex(), dir.offset_width);
+        report.noteDiscrepancy(self, .warning, entry_offset, "ascii_type_deviation");
+        var buf: [conformance.max_payload_len]u8 = undefined;
+        report.emitDetailed(
+            self,
+            @intCast(@intFromEnum(findings_mod.InfoFinding.ascii_type_deviation)),
+            null,
+            .valid,
+            entry_offset,
+            null,
+            true,
+            conformance.encodePayload(fault, @intCast(ifd_index), entry_offset, &buf),
+        );
+    }
 }
 
 /// GeoTIFF Tier 2 and Tier 3 for one IFD (`geokey_check`), one finding per

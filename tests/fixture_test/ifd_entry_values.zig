@@ -1,8 +1,10 @@
-//! IFD-entry rules: field types, the enumerated value rows and their rule table.
+//! IFD-entry rules: field types, the enumerated value rows and their rule table,
+//! and the ASCII type rule on tags without a row (finding 26).
 //! Part of tests/fixture_test.zig; shared helpers live in common/.
 
 const std = @import("std");
 const tiffz = @import("tiffz");
+const loadFile = @import("common/io.zig").loadFile;
 const grayWithRaw = @import("common/builders.zig").grayWithRaw;
 const FindingRecorder = @import("common/recorder.zig").FindingRecorder;
 const countConformance = @import("common/recorder.zig").countConformance;
@@ -212,5 +214,80 @@ test "IFD-entry rules: the independent row lists and the rule table name the sam
         var found = false;
         for (tiffz.ifd_conformance.rules) |rule| found = found or (rule.tag == tag and rule.values != null);
         try std.testing.expect(found);
+    }
+}
+
+/// gray16_lerc.tif's IFD 0 entry 11 (at byte 142) is GDAL_METADATA (42112,
+/// private, no conformance row): ASCII, 114 bytes at 178, so byte 291 is its
+/// NUL. Exploration replay: master 2026112923, bolter round 272, overwrote
+/// that NUL with 0xFF, and tiffz accepted the file silently.
+const lerc_fixture = "tests/fixtures/lerc/gray16_lerc.tif";
+const gdal_entry_at = 142;
+const gdal_nul_at = 291;
+
+/// Validate `bytes`, which must pass, and return the finding 26 records.
+fn asciiDeviations(allocator: std.mem.Allocator, bytes: []const u8, recorder: *FindingRecorder) !usize {
+    try validateRecording(allocator, bytes, recorder);
+    try std.testing.expectEqual(@as(usize, 0), countConformance(recorder));
+    return recorder.count(.ascii_type_deviation);
+}
+
+test "finding 26: GDAL_METADATA with its NUL overwritten is a warning on the entry, and the file still validates" {
+    const allocator = std.testing.allocator;
+    const bytes = try loadFile(allocator, lerc_fixture);
+    defer allocator.free(bytes);
+    try std.testing.expectEqual(@as(u8, 0), bytes[gdal_nul_at]);
+    {
+        // Control: the intact file has no finding 26.
+        var recorder = FindingRecorder.init(allocator);
+        defer recorder.deinit();
+        try std.testing.expectEqual(@as(usize, 0), try asciiDeviations(allocator, bytes, &recorder));
+    }
+    bytes[gdal_nul_at] = 0xFF;
+    var recorder = FindingRecorder.init(allocator);
+    defer recorder.deinit();
+    try std.testing.expectEqual(@as(usize, 1), try asciiDeviations(allocator, bytes, &recorder));
+    for (recorder.findings.items) |f| {
+        if (f.source != .tiffz or f.finding_code != @intFromEnum(tiffz.findings.InfoFinding.ascii_type_deviation)) continue;
+        const p = f.payload_bytes;
+        try std.testing.expectEqual(tiffz.findings.Verdict.valid, f.verdict);
+        try std.testing.expectEqual(@as(usize, 38), f.payload_len);
+        try std.testing.expectEqual(@as(?u64, gdal_entry_at), f.byte_offset);
+        try std.testing.expectEqual(@as(u32, 0), std.mem.readInt(u32, p[0..4], .little)); // IFD 0
+        try std.testing.expectEqual(@as(u32, 11), std.mem.readInt(u32, p[4..8], .little)); // entry 11
+        try std.testing.expectEqual(@as(u64, gdal_entry_at), std.mem.readInt(u64, p[8..16], .little));
+        try std.testing.expectEqual(@as(u16, 42112), std.mem.readInt(u16, p[16..18], .little));
+        try std.testing.expectEqual(@as(u16, 3), std.mem.readInt(u16, p[18..20], .little)); // reason value
+        try std.testing.expectEqual(@as(u16, 2), std.mem.readInt(u16, p[20..22], .little)); // ASCII
+        try std.testing.expectEqual(@as(u64, 114), std.mem.readInt(u64, p[22..30], .little));
+        try std.testing.expectEqual(@as(u64, 178), std.mem.readInt(u64, p[30..38], .little));
+    }
+}
+
+test "finding 26 control: the same overwritten NUL under Copyright, a tag with a row, is finding 18 and fails" {
+    const allocator = std.testing.allocator;
+    const bytes = try loadFile(allocator, lerc_fixture);
+    defer allocator.free(bytes);
+    // Retag entry 11 as Copyright (33432), which keeps the entries sorted
+    // (339 < 33432 < 50674).
+    try std.testing.expectEqual(@as(u16, 42112), std.mem.readInt(u16, bytes[gdal_entry_at..][0..2], .little));
+    std.mem.writeInt(u16, bytes[gdal_entry_at..][0..2], 33432, .little);
+    {
+        // With its NUL intact the value is good 7-bit ASCII: no record.
+        var recorder = FindingRecorder.init(allocator);
+        defer recorder.deinit();
+        try std.testing.expectEqual(@as(usize, 0), try asciiDeviations(allocator, bytes, &recorder));
+    }
+    bytes[gdal_nul_at] = 0xFF;
+    var recorder = FindingRecorder.init(allocator);
+    defer recorder.deinit();
+    try std.testing.expectError(error.Malformed, validateRecording(allocator, bytes, &recorder));
+    try std.testing.expectEqual(@as(usize, 0), recorder.count(.ascii_type_deviation));
+    try std.testing.expectEqual(@as(usize, 1), recorder.count(.tag_field_invalid));
+    for (recorder.findings.items) |f| {
+        if (f.source != .tiffz or f.finding_code != @intFromEnum(tiffz.findings.InfoFinding.tag_field_invalid)) continue;
+        try std.testing.expectEqual(tiffz.findings.Verdict.corrupt, f.verdict);
+        try std.testing.expectEqual(@as(u16, 33432), std.mem.readInt(u16, f.payload_bytes[16..18], .little));
+        try std.testing.expectEqual(@as(u16, 3), std.mem.readInt(u16, f.payload_bytes[18..20], .little));
     }
 }

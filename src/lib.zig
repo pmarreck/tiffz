@@ -30,6 +30,7 @@ pub const predictors = @import("predictors.zig");
 pub const dng = @import("dng.zig");
 pub const findings = @import("findings.zig");
 pub const ifd_conformance = @import("ifd_conformance.zig");
+pub const ascii_type = @import("ascii_type.zig");
 pub const ifd_presence = @import("ifd_presence.zig");
 pub const geokey_check = @import("geokey_check.zig");
 pub const jpeg_geometry = @import("jpeg_geometry.zig");

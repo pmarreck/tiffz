@@ -167,6 +167,16 @@ pub const InfoFinding = enum(u32) {
     /// or tiles; u32 of them decoded). Numbered by validate 2026-11-07; layout
     /// approved 2026-11-22.
     ojpeg_best_effort = 25,
+    /// TIFF 6.0 p. 15's ASCII type rule (every byte 7-bit, the last byte NUL)
+    /// broken by an ASCII entry that no `ifd_conformance` row checks: a
+    /// private or unruled tag, or a DNG row that does not apply in this file
+    /// (`ascii_type`). Tags with a row keep finding 18. Verdict valid;
+    /// validate maps it to WARN, since a vendor's private string without a
+    /// NUL or with 8-bit bytes is a writer habit as plausible as damage, and
+    /// it never fails validation. Payload: finding 18's 38 bytes, reason 3
+    /// (value). Only the IFDs tiffz walks are checked, not the EXIF IFD or
+    /// MakerNotes. Numbered by validate 2026-11-29.
+    ascii_type_deviation = 26,
     _,
 };
 

@@ -123,6 +123,7 @@ typedef void (*tiffz_finding_callback_t)(
 | `geokey_invalid` (21) | 36 bytes LE: u32 IFD index, u32 entry index (0xFFFFFFFF on the IFD), u64 anchor offset, u16 tag, u16 rule (10 key_directory_version, 11 key_revision, 12 minor_revision, 13 key_entries_truncated, 15 key_duplicate, 16 tag_location_invalid, 17 location_tag_absent, 18 value_out_of_bounds, 19 short_params_inside_entries, 30 key_location_mismatch, 31 value_reserved, 32 vertical_units_user_defined), u16 key index (0xFFFF when none), u16 KeyID, u32 element index (0xFFFFFFFF when none), u32 observed value, u16 related tag, u16 reserved | per violation of the GeoKeyDirectory structure or key values in OGC GeoTIFF 1.1 (19-008r4) with no specified decode (Tier 3 and the key-value rules, judged against the edition the directory declares; docs/plan_context/geokey-invalid.md); verdict corrupt; layout approved by validate 2026-11-07, rules 30-32 on 2026-11-22 |
 | `geokey_deviation` (24) | the same 36 bytes as 21, rule (1 georeference_absent, 2 pixel_scale_with_transformation, 3 pixel_scale_without_tiepoint, 14 key_unsorted, 20 ascii_terminator_missing, 21 ascii_nul_inside, 33 model_type_absent, 34 crs_key_absent, 35 user_defined_incomplete, 36 ascii_params_unreferenced) | per GeoTIFF writer violation where every key still decodes (Requirement 1.2, Tier 2; key order; GeoAsciiParams terminators; required and user-defined keys and Requirement 6.2 by the declared edition; rules 33-36 approved 2026-11-22); verdict valid, routed as a warning |
 | `ojpeg_best_effort` (25) | 28 bytes LE: u32 IFD index, u32 Compression entry index, u64 anchor offset (that entry), u16 header source (0 none, 1 JPEGInterchangeFormat stream, 2 first strip or tile, 3 JPEGQTables/JPEGDCTables/JPEGACTables), u16 stage (0 no header assembled, 1 assembled but not decoded, 2 decoded), u32 strips or tiles, u32 of them decoded | per Compression 6 IFD with strip or tile arrays, whatever its decode gives (a JPEGInterchangeFormat-only IFD is checked as a whole JPEG by jpegz instead); verdict valid, mapped to WARN; never fails validation (layout approved by validate 2026-11-22) |
+| `ascii_type_deviation` (26) | the same 38 bytes as 18, reason always 3 (value) | per ASCII entry that no `src/ifd_conformance.zig` row checks (a private or unruled tag, or a DNG row that does not apply in this file) and that breaks TIFF 6.0 p. 15's ASCII type rule (every byte 7-bit, the last byte NUL); `src/ascii_type.zig`; only the IFDs tiffz walks (main chain and SubIFDs), not the EXIF IFD or MakerNotes; tags with a row keep 18; verdict valid, mapped to WARN; never fails validation (numbered by validate 2026-11-29) |
 | `extent_past_eof` (23) | 40 bytes LE: u32 IFD index, u16 kind (1 IFD, 2 value array, 3 strip or tile), u16 declaring tag (0 for an IFD), u64 declared start, u64 declared length (saturated; for an IFD whose count lies past the end, the count and pointer: 6, or 16 in BigTIFF), u64 file size, u64 entry offset (2^64 - 1 for an IFD) | once, at the first structure that declares more bytes than the file holds; the walk then stops with SourceShortRead; byte offset is the declaring entry, else the declared start; verdict corrupt |
 | `should_deviation` (22) | 20 bytes LE: u32 IFD index, u32 entry index (0xFFFFFFFF when anchored on the IFD), u64 anchor offset, u16 tag (0 for the IFD), u16 rule (1 NewSubFileType outside DNG's values, 2 a 1.6 DNGVersion with a build number, 4 mirrored Orientation, 5 a LensInfo f-stop of 0/n, 6 DefaultScale not differing by 2.0 under CFALayout 2-5, 10 an enhanced IFD not LinearRaw, 16-bit or float, or without EnhanceParams, 13 a NUL inside a DNG UTF-8 string, 14 a tag outside its Usage IFD, 16 the first construct newer than DNGBackwardVersion, 17 Predictor 3 without SampleFormat 3, 18 the first construct newer than DNGVersion, 19 FillOrder 2 where BitsPerSample is not 1 or Compression is not 1-4) | per should a writer ignored; verdict valid, mapped to INFO; never changes the result |
 
@@ -196,6 +197,7 @@ forward-compat unknowns.
 | `geokey_invalid`                  | fail             | detail for the `Malformed` failure: "GeoTIFF GeoKeyDirectory structure violates GeoTIFF 1.1" |
 | `geokey_deviation`                | warn             | `warning_message = "GeoTIFF tags or keys deviate from GeoTIFF 1.1"` |
 | `ojpeg_best_effort`               | warn             | `warning_message = "old-style JPEG (Compression 6) read best-effort"` |
+| `ascii_type_deviation`            | warn             | `warning_message = "ASCII field of a tag without a rule is not NUL-terminated 7-bit ASCII"` |
 | `extent_past_eof`                 | fail             | detail for the SourceShortRead failure: "TIFF structure runs past the end of the file" |
 
 Notes on taxonomy:
@@ -337,6 +339,7 @@ pub const TiffzInfoFinding = enum(u32) {
     should_deviation = 22,
     geokey_deviation = 24,
     ojpeg_best_effort = 25,
+    ascii_type_deviation = 26,
     _, // forward-compat: new tiffz versions may introduce codes
 };
 
@@ -377,6 +380,7 @@ pub fn routeInfoFinding(finding: TiffzInfoFinding, payload_u32: ?u32) RoutedFind
         .should_deviation => .{ .info = "TIFF or DNG \"should\" not followed" },
         .geokey_deviation => .{ .warning = "GeoTIFF tags or keys deviate from GeoTIFF 1.1" },
         .ojpeg_best_effort => .{ .warning = "old-style JPEG (Compression 6) read best-effort" },
+        .ascii_type_deviation => .{ .warning = "ASCII field of a tag without a rule is not NUL-terminated 7-bit ASCII" },
         _                      => .{ .other = "unknown tiffz finding code" },
     };
 }

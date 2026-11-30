@@ -210,7 +210,7 @@ src/
                              separate (per-plane strip).
   findings.zig               INFO finding emission to a caller-supplied
                              callback. InfoFinding enum (stable u32
-                             codes, 1..11) + Callback type with C
+                             codes, 1..26) + Callback type with C
                              calling convention. Decoder fires findings
                              at IFD-parse time (per-IFD scan) plus
                              one-shots for file-level facts (BigTIFF,
@@ -218,6 +218,13 @@ src/
                              callback shape. Per-finding payload
                              semantics documented in the module
                              docstring and `docs/tiffz_findings_mapping.md`.
+  ascii_type.zig             Finding 26 (WARN): TIFF 6.0's ASCII type rule
+                             (7-bit, NUL-terminated) on ASCII entries no
+                             ifd_conformance row checks, private tags
+                             included; ruled tags keep finding 18.
+  ascii_type_test.zig        Its tests: byte-case parity with
+                             ifd_conformance's ASCII rows, and 18 xor 26
+                             over every row in each DNG context.
   dng.zig                    DNG auxiliary metadata parsers (M8). tiffz
                              parses only — it does not act on these
                              structures; consumers (validate, raw-pipeline
