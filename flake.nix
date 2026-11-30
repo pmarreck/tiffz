@@ -30,11 +30,13 @@
   };
 
   outputs = { self, nixpkgs, flake-utils, zig-overlay, libjxlz-src, corruption-reader }:
-    flake-utils.lib.eachDefaultSystem (system:
+    # Match tools/pf: Intel macOS is outside the supported matrix, and
+    # the pinned Nixpkgs no longer evaluates that platform.
+    flake-utils.lib.eachSystem [ "x86_64-linux" "aarch64-linux" "aarch64-darwin" ] (system:
       let
         pkgs = nixpkgs.legacyPackages.${system};
-        isDarwin = pkgs.stdenv.isDarwin;
-        isLinux = pkgs.stdenv.isLinux;
+        isDarwin = pkgs.stdenv.hostPlatform.isDarwin;
+        isLinux = pkgs.stdenv.hostPlatform.isLinux;
         zig = zig-overlay.packages.${system}."0.16.0";
 
         # On Linux, use a musl target explicitly. Two reasons:
