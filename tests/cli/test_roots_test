@@ -37,6 +37,7 @@ else
 	expect "without the parser root, its files are unrooted" 1 "unrooted tests: src/errors.zig
 unrooted tests: src/header.zig
 unrooted tests: src/ifd.zig
+unrooted tests: src/ifd_test.zig
 unrooted tests: src/limits.zig
 unrooted tests: src/parser.zig
 unrooted tests: src/source.zig" -- "$check" "$tmp/build-no-parser.zig" "$root"

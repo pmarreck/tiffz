@@ -28,7 +28,7 @@ while [[ "${#queue[@]}" -gt 0 ]]; do
 
 	case "$current" in
 		src/parser.zig|src/parser_decoder.zig|src/errors.zig|src/limits.zig|\
-		src/source.zig|src/header.zig|src/ifd.zig|src/tags.zig) ;;
+		src/source.zig|src/header.zig|src/ifd.zig|src/tags.zig|src/ifd_test.zig) ;;
 		*) fail "unapproved parser source dependency: $current" ;;
 	esac
 
@@ -64,8 +64,8 @@ while [[ "${#queue[@]}" -gt 0 ]]; do
 	' "$ROOT/$current")
 done
 
-if [[ "$visited_count" -ne 8 ]]; then
-	fail "expected 8 parser source files, reached $visited_count ($visited)"
+if [[ "$visited_count" -ne 9 ]]; then
+	fail "expected 9 parser source files, reached $visited_count ($visited)"
 fi
 
 if [[ ! -x "$artifact" ]]; then

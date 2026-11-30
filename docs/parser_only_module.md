@@ -64,8 +64,9 @@ Neither tiffz module imports rawz.
 ## Blocking closure proof
 
 `tests/parser_closure_test` recursively follows every `@import` reachable from
-`src/parser.zig`. It permits exactly eight local parser files and rejects any
-package import. The Nix `checks.<system>.parser-closure` target then:
+`src/parser.zig`. It permits exactly nine local parser files (the ninth is
+`src/ifd_test.zig`, the parser's own tests) and rejects any package import.
+The Nix `checks.<system>.parser-closure` target then:
 
 1. builds a real downstream consumer without codec `buildInputs`;
 2. inspects the exact Zig compiler invocation and rejects include, library,

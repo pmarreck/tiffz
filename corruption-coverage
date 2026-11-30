@@ -298,7 +298,7 @@ fi
 work="$(mktemp -d "${TMPDIR:-/tmp}/tiffz-corruption-coverage.XXXXXX")"
 cleanup() {
 	case "$work" in
-		"${TMPDIR:-/tmp}"/tiffz-corruption-coverage.*) rm -rf -- "$work" ;;
+		"${TMPDIR:-/tmp}"/tiffz-corruption-coverage.*) find "$work" -depth -delete ;;
 	esac
 }
 trap cleanup EXIT

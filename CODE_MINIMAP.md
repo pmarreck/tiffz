@@ -84,6 +84,10 @@ src/
                              with inline cap = offset_width.inlineCap() and pointer
                              width = offset_width.pointerBytes(). Limits enforced
                              on max_tags_per_ifd + max_tag_value_bytes.
+  ifd_test.zig               ifd.zig's tests, rooted from its test block: entry
+                             parsing, inline and out-of-line values, declared
+                             extents past the end of the file (finding 23), caps,
+                             BigTIFF, allocation-failure sweep.
   tags.zig                   Named TIFF 6.0 tag constants (the M3 set: ImageWidth,
                              ImageLength, BitsPerSample, Compression, Photometric,
                              StripOffsets/ByteCounts, SamplesPerPixel, RowsPerStrip,

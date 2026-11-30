@@ -218,7 +218,7 @@ draw_batch() {
 		-- "$seed" >"$paths" 2>"$batch/reader.err" || reader_status=$?
 	batch_decisive=0
 	score_batch "$profile" "$report" "$paths" "$reader_status" "$ledger" "$seed"
-	rm -rf -- "$batch"
+	find "$batch" -depth -delete
 }
 
 # The --floors draw plan for profile $1: batch k draws $2 cases from seed

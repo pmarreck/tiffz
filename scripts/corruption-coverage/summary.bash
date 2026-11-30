@@ -94,7 +94,7 @@ summarize() {
 		case "$outcome" in
 			detect|accept|reach|noop|crash|harness) ;;
 			*)
-				rm -rf -- "$dir"
+				find "$dir" -depth -delete
 				die "bad outcome: $outcome"
 				;;
 		esac
@@ -119,6 +119,6 @@ summarize() {
 		done
 		print_ceilings "$profile" "$dir/ledger"
 	done <"$dir/order"
-	rm -rf -- "$dir"
+	find "$dir" -depth -delete
 	return "$overall"
 }
