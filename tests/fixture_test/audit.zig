@@ -411,6 +411,76 @@ test "CR2 must-accept: the Canon 40D with its IFDs made consistent validates, wi
     }
 }
 
+/// Validate `bytes` with findings recorded from open on, so a cut that stops
+/// IFD 0 inside open still records its finding 23.
+fn validateFromOpen(allocator: std.mem.Allocator, bytes: []const u8, recorder: *FindingRecorder) !void {
+    var handle = tiffz.source.BufferHandle.init(bytes);
+    const src = tiffz.Source.fromBuffer(&handle);
+    var dec = try tiffz.Decoder.openWithCallback(allocator, src, .{}, &FindingRecorder.callback, @ptrCast(recorder));
+    defer dec.deinit();
+    var ws = tiffz.Workspace.init(allocator);
+    defer ws.deinit();
+    try dec.validateAllStripsAndTiles(&ws);
+}
+
+// A cut anywhere in the 40D loses data, so the copy must carry a finding 23
+// on the first structure the cut shortens, never just a subset of the intact
+// file's records (which an exact-set KNOWN_DEFECT match could absorb). The
+// offsets come from the file's own layout, read without tiffz: IFD 0 at 16
+// (15 entries), IFD 1 at 34042 (2), IFD 2 at 42146 (13; BitsPerSample's
+// SHORTs at 42308), IFD 3 at 42330 (7; tag 50752's SHORTs at 42420), and one
+// strip each for IFD 0 (42426, 366439 bytes), IFD 2 (408866, 944784) and
+// IFD 3 (1353650, 4452300, to the end of the file). A cut exactly at an
+// IFD's offset gave SourceTooShort and no record until 2026-11-29.
+test "CR2: the Canon 40D cut at each structure boundary gives one finding 23 on the first structure cut short" {
+    const allocator = std.testing.allocator;
+    const bytes = try loadFile(allocator, "tests/fixtures/cr2/canon_eos_40d_sraw2.cr2");
+    defer allocator.free(bytes);
+    try std.testing.expectEqual(@as(usize, 5805950), bytes.len);
+    const none = std.math.maxInt(u64);
+    const Cut = struct { at: usize, ifd: u32, kind: u16, tag: u16, start: u64, length: u64, entry: u64 };
+    const cuts = [_]Cut{
+        .{ .at = 16, .ifd = 0, .kind = 1, .tag = 0, .start = 16, .length = 2 + 4, .entry = none }, // IFD 0's count
+        .{ .at = 100, .ifd = 0, .kind = 1, .tag = 0, .start = 16, .length = 2 + 15 * 12 + 4, .entry = none },
+        .{ .at = 202, .ifd = 0, .kind = 2, .tag = 258, .start = 202, .length = 6, .entry = 42 },
+        .{ .at = 34042, .ifd = 1, .kind = 1, .tag = 0, .start = 34042, .length = 2 + 4, .entry = none }, // IFD 1's count
+        .{ .at = 34050, .ifd = 1, .kind = 1, .tag = 0, .start = 34042, .length = 2 + 2 * 12 + 4, .entry = none },
+        .{ .at = 42146, .ifd = 2, .kind = 1, .tag = 0, .start = 42146, .length = 2 + 4, .entry = none }, // IFD 2's count
+        .{ .at = 42300, .ifd = 2, .kind = 1, .tag = 0, .start = 42146, .length = 2 + 13 * 12 + 4, .entry = none },
+        .{ .at = 42310, .ifd = 2, .kind = 2, .tag = 258, .start = 42308, .length = 6, .entry = 42172 },
+        .{ .at = 42330, .ifd = 3, .kind = 1, .tag = 0, .start = 42330, .length = 2 + 4, .entry = none }, // IFD 3's count
+        .{ .at = 42400, .ifd = 3, .kind = 1, .tag = 0, .start = 42330, .length = 2 + 7 * 12 + 4, .entry = none },
+        .{ .at = 42420, .ifd = 3, .kind = 2, .tag = 50752, .start = 42420, .length = 6, .entry = 42392 },
+        .{ .at = 42426, .ifd = 0, .kind = 3, .tag = 273, .start = 42426, .length = 366439, .entry = 90 },
+        .{ .at = 408866, .ifd = 2, .kind = 3, .tag = 273, .start = 408866, .length = 944784, .entry = 42208 },
+        .{ .at = 1353650, .ifd = 3, .kind = 3, .tag = 273, .start = 1353650, .length = 4452300, .entry = 42344 },
+        .{ .at = bytes.len - 1, .ifd = 3, .kind = 3, .tag = 273, .start = 1353650, .length = 4452300, .entry = 42344 },
+    };
+    for (cuts) |cut| {
+        var recorder = FindingRecorder.init(allocator);
+        defer recorder.deinit();
+        try std.testing.expectError(error.SourceShortRead, validateFromOpen(allocator, bytes[0..cut.at], &recorder));
+        if (recorder.count(.extent_past_eof) != 1) {
+            std.debug.print("cut at {d}: {d} finding 23 records\n", .{ cut.at, recorder.count(.extent_past_eof) });
+            return error.TestUnexpectedResult;
+        }
+        for (recorder.findings.items) |f| {
+            if (f.source != .tiffz or f.finding_code != @intFromEnum(tiffz.findings.InfoFinding.extent_past_eof)) continue;
+            const p = f.payload_bytes;
+            errdefer std.debug.print("cut at {d}: finding 23 payload {any}\n", .{ cut.at, p[0..40] });
+            try std.testing.expectEqual(tiffz.findings.Verdict.corrupt, f.verdict);
+            try std.testing.expectEqual(cut.ifd, std.mem.readInt(u32, p[0..4], .little));
+            try std.testing.expectEqual(cut.kind, std.mem.readInt(u16, p[4..6], .little));
+            try std.testing.expectEqual(cut.tag, std.mem.readInt(u16, p[6..8], .little));
+            try std.testing.expectEqual(cut.start, std.mem.readInt(u64, p[8..16], .little));
+            try std.testing.expectEqual(cut.length, std.mem.readInt(u64, p[16..24], .little));
+            try std.testing.expectEqual(@as(u64, cut.at), std.mem.readInt(u64, p[24..32], .little));
+            try std.testing.expectEqual(cut.entry, std.mem.readInt(u64, p[32..40], .little));
+            try std.testing.expectEqual(@as(?u64, if (cut.entry == none) cut.start else cut.entry), f.byte_offset);
+        }
+    }
+}
+
 test "YCbCr tiled chunky subsampled 2:2 (uncompressed 16x16, one tile) validates via .tile extent branch" {
     // Real libtiff-authored fixture (LIBTIFF 4.7.1): PHOTOMETRIC_YCBCR,
     // YCBCRSUBSAMPLING 2,2, COMPRESSION_NONE, PLANARCONFIG_CONTIG, one 16x16 tile.

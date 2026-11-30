@@ -173,3 +173,24 @@ src/decoder/walk_test.zig pins both sides:
 Two controlled reds back these tests. With the flag never set, the four
 true-side checks failed. With the flag set at the start of the walk, the
 three false-side checks failed.
+
+## Cut-point sweep (2026-11-29)
+
+A note relayed on 2026-11-29 said the half-length copy still gave the
+intact file's records. That was the f214bbaa run above, fixed by a525a246
+before validate repinned (validate pins 8b6d4727). To test the rest of the
+file, the 40D was cut at 30 points, at least one per structure: the header,
+each IFD's count, entries and pointer, the IFD 0, 2 and 3 value arrays, and
+each strip, with a tiffz built at 3b79b712. The sweep script and its output
+are kept outside version control (.real-corpus/explore/canon-truncation/).
+
+Every cut gave records that differ from the intact file's, so an exact-set
+match would absorb none of them. Nine cuts, though, added no record: each
+left an IFD's count at or past the end of the file (cuts at 8, 16, 300,
+20000, 34042, 34072, 40000, 42146 and 42330). tiffz stopped with
+SourceTooShort, which validate reads as a file too short for its header,
+and the rest of the chain's records just went missing. Such a cut now gives
+finding 23 kind 1 on that IFD (docs/plan_context/extent-past-eof.md), and
+every one of the 30 cuts adds exactly one finding 23, on the first
+structure it shortens. tests/fixture_test/audit.zig pins 15 of them, with
+the expected offsets read from the file's layout without tiffz.

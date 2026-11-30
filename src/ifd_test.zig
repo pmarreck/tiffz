@@ -204,6 +204,33 @@ test "ifd.parseExtent: each declared extent past the end of the file is describe
     try std.testing.expectEqual(@as(?ExtentPastEof, null), extent);
 }
 
+test "ifd.parseExtent: an IFD whose count lies at or past the end of the file is kind 1" {
+    // The file ends before the count can be read, so the IFD's length is
+    // unknown; the record carries the least any count declares, the count
+    // and the next-IFD pointer. This used to be SourceTooShort with no
+    // record, so a file cut exactly at an IFD lost the rest of its chain
+    // without a finding.
+    const no_caps: Limits = .{};
+    const entry: [12]u8 = .{ 0x00, 0x01, 0x03, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00 };
+    const one = fakeTiff(1, .{entry});
+    const Case = struct { file_len: usize, offset: u64, width: OffsetWidth, length: u64 };
+    const cases = [_]Case{
+        .{ .file_len = 8, .offset = 8, .width = .classic, .length = 2 + 4 }, // at the end of the file
+        .{ .file_len = 9, .offset = 8, .width = .classic, .length = 2 + 4 }, // one byte of the count
+        .{ .file_len = 8, .offset = 0x00FF0000, .width = .classic, .length = 2 + 4 }, // far past the end
+        .{ .file_len = 12, .offset = 8, .width = .big, .length = 8 + 8 }, // half a BigTIFF count
+        .{ .file_len = 8, .offset = std.math.maxInt(u64), .width = .classic, .length = 2 + 4 }, // start + length overflows
+    };
+    for (cases) |c| {
+        var extent: ?ExtentPastEof = null;
+        var h = BufferHandle.init(one[0..c.file_len]);
+        try std.testing.expectError(error.SourceShortRead, parseExtent(std.testing.allocator, Source.fromBuffer(&h), .little, c.offset, no_caps, c.width, &extent));
+        try std.testing.expectEqual(ExtentPastEof{ .kind = .entry_table, .tag = 0, .start = c.offset, .length = c.length, .file_size = c.file_len, .entry_offset = null }, extent.?);
+        // parse, which describes nothing, fails the same way.
+        try std.testing.expectError(error.SourceShortRead, parse(std.testing.allocator, Source.fromBuffer(&h), .little, c.offset, no_caps, c.width));
+    }
+}
+
 // MFIC: allocation-failure sweep over ifd.parse — a classifier over the whole set of
 // allocation-failure indices, not a single point. std.testing.checkAllAllocationFailures
 // runs parse once per allocation index, injects failure at each, and asserts EVERY path

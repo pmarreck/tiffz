@@ -361,7 +361,8 @@ fn pastEnd(extent: ?*?ExtentPastEof, source: Source, detail: ExtentPastEof) erro
 /// `parse`, also describing a declared extent past the end of the file in
 /// `extent` when it fails SourceShortRead for that reason. An IFD's declared
 /// extent is its count, entries and next-IFD pointer (TIFF 6.0 p. 14), so a
-/// file that ends inside the pointer is cut off too (validate, 2026-11-07).
+/// file that ends inside the pointer is cut off too (validate, 2026-11-07),
+/// and so is one that ends before the count (2026-11-29).
 pub fn parseExtent(
     allocator: Allocator,
     source: Source,
@@ -382,7 +383,17 @@ pub fn parseExtent(
 
     var count_buf: [8]u8 = undefined;
     const got = source.readAt(count_buf[0..count_bytes], offset) catch |err| return @import("source.zig").preserveReadError(err);
-    if (got < count_bytes) return error.SourceTooShort;
+    // The file ends before the count: the IFD is cut off. Its length is
+    // unknown, so the extent is the least any count declares, the count
+    // and the next-IFD pointer.
+    if (got < count_bytes) return pastEnd(extent, source, .{
+        .kind = .entry_table,
+        .tag = 0,
+        .start = offset,
+        .length = count_bytes + offset_width.pointerBytes(),
+        .file_size = 0,
+        .entry_offset = null,
+    });
     const entry_count_u64: u64 = switch (offset_width) {
         .classic => header_mod.readU16(count_buf[0..2], endian),
         .big => header_mod.readU64(count_buf[0..8], endian),

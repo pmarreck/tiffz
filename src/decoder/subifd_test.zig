@@ -134,16 +134,40 @@ test "SubIFD: tag 330 count 0 adds no page" {
     try std.testing.expectError(error.InvalidArgument, dec.ifd(1));
 }
 
-test "SubIFD: an offset past the file is SourceTooShort" {
+test "SubIFD: an offset past the file is finding 23 on the child, then SourceShortRead" {
+    // Until 2026-11-29 this was SourceTooShort with no record: an IFD whose
+    // count lies past the end of the file was the one kind 1 case that
+    // parseExtent did not describe.
     var storage: [128]u8 = undefined;
     const n = writeGrayParentPointingAt(&storage, 0x00FF0000, 1);
     var handle = BufferHandle.init(storage[0..n]);
     const src = Source.fromBuffer(&handle);
     var dec = try Decoder.open(std.testing.allocator, src);
     defer dec.deinit();
+    const Seen = struct {
+        payload: [findings_mod.extent_past_eof_payload_len]u8 = undefined,
+        count: usize = 0,
+        fn callback(userdata: ?*anyopaque, source_decoder: i32, code: i32, mapped: i32, verdict: i32, offset: u64, host: u64, flags: u32, payload: ?[*]const u8, len: usize) callconv(.c) void {
+            _ = .{ mapped, verdict, offset, host, flags };
+            const self: *@This() = @ptrCast(@alignCast(userdata.?));
+            if (source_decoder != @intFromEnum(findings_mod.SourceDecoder.tiffz)) return;
+            if (code != @intFromEnum(findings_mod.InfoFinding.extent_past_eof)) return;
+            if (len == self.payload.len) @memcpy(&self.payload, payload.?[0..len]);
+            self.count += 1;
+        }
+    };
+    var seen: Seen = .{};
+    dec.setFindingCallback(&Seen.callback, @ptrCast(&seen));
     var ws = Workspace.init(std.testing.allocator);
     defer ws.deinit();
-    try std.testing.expectError(error.SourceTooShort, dec.validateAllStripsAndTiles(&ws));
+    try std.testing.expectError(error.SourceShortRead, dec.validateAllStripsAndTiles(&ws));
+    try std.testing.expectEqual(@as(usize, 1), seen.count);
+    const p = &seen.payload;
+    try std.testing.expectEqual(@as(u32, 1), std.mem.readInt(u32, p[0..4], .little)); // the child, IFD 1
+    try std.testing.expectEqual(@as(u16, 1), std.mem.readInt(u16, p[4..6], .little)); // an entry table
+    try std.testing.expectEqual(@as(u64, 0x00FF0000), std.mem.readInt(u64, p[8..16], .little));
+    try std.testing.expectEqual(@as(u64, 2 + 4), std.mem.readInt(u64, p[16..24], .little)); // count and pointer
+    try std.testing.expectEqual(@as(u64, n), std.mem.readInt(u64, p[24..32], .little));
 }
 
 test "SubIFD: two parents sharing one child materialize that child once" {
